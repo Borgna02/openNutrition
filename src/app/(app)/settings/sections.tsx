@@ -28,6 +28,7 @@ import type { MessageKey } from '@/i18n'
 import { ALLERGENS } from '@/lib/allergens'
 import { DEFAULT_DAY_TARGETS, balanceWeek, weekBalance } from '@/lib/dayTargets'
 import { intlLocale } from '@/i18n/locales'
+import { OFF_COUNTRIES, countryName, offCountryTag } from '@/lib/off-countries'
 
 export const PAGES = {
   targets: { title: 'settings.targets', icon: 'target', tint: 'var(--green)' },
@@ -40,6 +41,7 @@ export const PAGES = {
   // a page under Look & Today: its back button goes there, and the settings root does not list it
   today: { title: 'today.custom.title', icon: 'house', tint: 'var(--orange)', parent: 'look' },
   photos: { title: 'settings.ai', icon: 'sparkles', tint: 'var(--purple)' },
+  off: { title: 'off.title', icon: 'barcode', tint: 'var(--teal)' },
   data: { title: 'settings.data', icon: 'lock', tint: 'var(--blue)' },
   import: { title: 'import.title', icon: 'download', tint: 'var(--indigo)' },
   account: { title: 'settings.account', icon: 'person', tint: 'var(--grey)' },
@@ -70,6 +72,8 @@ export function SettingsPageBody({ page }: { page: PageId }) {
       return <NotificationsPage />
     case 'photos':
       return <PhotosPage />
+    case 'off':
+      return <OffPage />
     case 'data':
       return <DataPage />
     case 'import':
@@ -646,6 +650,28 @@ function GeneralPage() {
         />
       </Section>
     </>
+  )
+}
+
+// ---------------------------------------------------------- open food facts --
+
+function OffPage() {
+  const { t, user } = useApp()
+  const patch = usePatchMe()
+  const locale = intlLocale(user.locale)
+  const countries = OFF_COUNTRIES.map((code) => ({ value: code as string, label: countryName(code, locale) })).sort((a, b) => a.label.localeCompare(b.label, locale))
+  return (
+    <Section footer={t('off.countryHint')}>
+      <SelectRow
+        icon="globe"
+        tint="var(--teal)"
+        title={t('off.country')}
+        value={offCountryTag(user.settings.offCountry) ? user.settings.offCountry! : ''}
+        options={[{ value: '', label: t('off.none') }, ...countries]}
+        searchPlaceholder={t('off.search')}
+        onChange={(code) => patch({ settings: { offCountry: code || null } })}
+      />
+    </Section>
   )
 }
 
