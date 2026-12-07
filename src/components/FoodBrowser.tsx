@@ -241,7 +241,8 @@ function SearchResults({ q, category, byProtein, onPick, pickedIds }: { q: strin
   const [page, setPage] = useState(1)
   const [seen, setSeen] = useState(q + '|' + category + '|' + byProtein)
   const [online, setOnline] = useState<{ provider: string; items: Food[]; inMyCountry?: boolean } | null>(null)
-  const [onlineBusy, setOnlineBusy] = useState(false)
+  // which of the online searches is running: only its button says so, the others wait
+  const [onlineBusy, setOnlineBusy] = useState<'off' | 'off-country' | 'usda' | null>(null)
   const [onlineError, setOnlineError] = useState<ApiError | null>(null)
   // a new query starts again on page one, without the previous online results
   if (seen !== q + '|' + category + '|' + byProtein) {
@@ -264,7 +265,7 @@ function SearchResults({ q, category, byProtein, onPick, pickedIds }: { q: strin
   const country = offCountryTag(user.settings.offCountry) ? countryName(user.settings.offCountry!, intlLocale(user.locale)) : null
 
   async function searchOnline(provider: 'off' | 'usda', inMyCountry = false) {
-    setOnlineBusy(true)
+    setOnlineBusy(provider === 'off' && inMyCountry ? 'off-country' : provider)
     setOnlineError(null)
     try {
       const r = await api<{ items: Food[] }>('/api/v1/foods/external-search', { body: { provider, q, ...(inMyCountry ? { inMyCountry } : {}) } })
@@ -272,7 +273,7 @@ function SearchResults({ q, category, byProtein, onPick, pickedIds }: { q: strin
     } catch (e) {
       setOnlineError(e as ApiError)
     } finally {
-      setOnlineBusy(false)
+      setOnlineBusy(null)
     }
   }
 
@@ -308,21 +309,21 @@ function SearchResults({ q, category, byProtein, onPick, pickedIds }: { q: strin
       {q.length >= 2 && res.data && (
         <div className="sect-b mt-1">
           {live('off') && country && (
-            <button className="lrow tap" onClick={() => searchOnline('off', true)} disabled={onlineBusy}>
+            <button className="lrow tap" onClick={() => searchOnline('off', true)} disabled={!!onlineBusy}>
               <span className="lrow-i" style={{ '--tint': 'var(--green)' } as React.CSSProperties}><Icon name="magnifier" /></span>
-              <span className="lrow-m"><span className="lrow-t">{onlineBusy ? t('common.loading') : t('add.searchCountry', { country })}</span><span className="lrow-s">{t('add.searchCountryHint')}</span></span>
+              <span className="lrow-m"><span className="lrow-t">{onlineBusy === 'off-country' ? t('common.loading') : t('add.searchCountry', { country })}</span><span className="lrow-s">{t('add.searchCountryHint')}</span></span>
               <span className="lrow-c"><Icon name="chevronRight" /></span>
             </button>
           )}
           {live('off') && (
-            <button className="lrow tap" onClick={() => searchOnline('off')} disabled={onlineBusy}>
+            <button className="lrow tap" onClick={() => searchOnline('off')} disabled={!!onlineBusy}>
               <span className="lrow-i" style={{ '--tint': 'var(--blue)' } as React.CSSProperties}><Icon name="globe" /></span>
-              <span className="lrow-m"><span className="lrow-t">{onlineBusy ? t('common.loading') : t(country ? 'add.searchEverywhere' : 'add.searchOnline')}</span><span className="lrow-s">{t('add.searchOnlineHint')}</span></span>
+              <span className="lrow-m"><span className="lrow-t">{onlineBusy === 'off' ? t('common.loading') : t(country ? 'add.searchEverywhere' : 'add.searchOnline')}</span><span className="lrow-s">{t('add.searchOnlineHint')}</span></span>
               <span className="lrow-c"><Icon name="chevronRight" /></span>
             </button>
           )}
           {live('usda') && (
-            <button className="lrow tap" onClick={() => searchOnline('usda')} disabled={onlineBusy}>
+            <button className="lrow tap" onClick={() => searchOnline('usda')} disabled={!!onlineBusy}>
               <span className="lrow-i" style={{ '--tint': 'var(--indigo)' } as React.CSSProperties}><Icon name="globe" /></span>
               <span className="lrow-m"><span className="lrow-t">{t('add.searchUsda')}</span></span>
               <span className="lrow-c"><Icon name="chevronRight" /></span>

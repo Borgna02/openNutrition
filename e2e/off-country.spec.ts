@@ -15,8 +15,18 @@ test('choose a country, then search in it or everywhere', async ({ page }) => {
   await page.goto('/add')
   await page.getByRole('searchbox').first().fill('nutella')
   await expect(page.getByRole('button', { name: /Search everywhere/ })).toBeVisible()
+  // hold the answer back to see the buttons while it runs: only the tapped one is loading
+  let release = () => {}
+  const held = new Promise<void>((done) => (release = done))
+  await page.route('**/api/v1/foods/external-search', async (route) => {
+    await held
+    await route.continue()
+  })
   const sent = page.waitForRequest((q) => q.url().includes('/api/v1/foods/external-search'))
   await page.getByRole('button', { name: /Search in Italy/ }).click()
   expect((await sent).postDataJSON()).toMatchObject({ provider: 'off', q: 'nutella', inMyCountry: true })
+  await expect(page.getByRole('button', { name: /Loading/ })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: /Search everywhere/ })).toBeDisabled()
+  release()
   await expect(page.getByText(/Open Food Facts · Italy/)).toBeVisible()
 })
