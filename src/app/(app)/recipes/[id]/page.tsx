@@ -52,31 +52,38 @@ export default function RecipePage() {
   const sp = useSearchParams()
   const from = isNew && /^\d{4}-\d{2}-\d{2}$/.test(sp.get('from') ?? '') ? { date: sp.get('from')!, meal: sp.get('meal') ?? '' } : null
   const day = useApi<Day>(from ? `/api/v1/diary/${from.date}` : null)
+  // "Duplicate" on a recipe: /recipes/new?copy=<id> starts as a copy of it, saved only when saved
+  const copyId = isNew && /^[0-9a-f-]{36}$/i.test(sp.get('copy') ?? '') ? sp.get('copy') : null
+  const orig = useApi<{ recipe: RecipeDto }>(copyId ? `/api/v1/recipes/${copyId}` : null)
   if (!isNew && r.error) return <ErrorBox error={r.error} onRetry={r.reload} t={t} />
   if (!isNew && !r.data) return <Skeleton h={300} />
+  if (copyId && orig.error) return <ErrorBox error={orig.error} onRetry={orig.reload} t={t} />
+  if (copyId && !orig.data) return <Skeleton h={300} />
   if (from && day.error) return <ErrorBox error={day.error} onRetry={day.reload} t={t} />
   if (from && !day.data) return <Skeleton h={300} />
   const meal = from ? day.data?.meals.find((m) => m.id === from.meal) : undefined
-  return <Editor key={id + (meal ? meal.id : '')} recipe={r.data?.recipe ?? null} meal={meal && from ? { date: from.date, id: meal.id, name: meal.name, entries: meal.entries.filter((e) => !e.pending) } : null} />
+  return <Editor key={id + (meal ? meal.id : '') + (copyId ?? '')} recipe={r.data?.recipe ?? null} copyOf={orig.data?.recipe ?? null} meal={meal && from ? { date: from.date, id: meal.id, name: meal.name, entries: meal.entries.filter((e) => !e.pending) } : null} />
 }
 
 type FromMeal = { date: string; id: string; name: string; entries: Day['meals'][number]['entries'] }
 
-function Editor({ recipe, meal }: { recipe: RecipeDto | null; meal?: FromMeal | null }) {
+function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; copyOf?: RecipeDto | null; meal?: FromMeal | null }) {
   const { t, fmt, user } = useApp()
   const router = useRouter()
   const imperial = user.unitSystem === 'imperial'
   // from a meal: its foods (a quick entry or a recipe has no food behind it and stays out), one portion
   const fromFoods = meal?.entries.filter((e) => e.foodId) ?? []
   const [replace, setReplace] = useState(true)
-  const [name, setName] = useState(recipe?.name ?? meal?.name ?? '')
-  const [servings, setServings] = useState<number | null>(recipe?.servings ?? (meal ? 1 : 2))
-  const [cooked, setCooked] = useState<number | null>(recipe?.cookedWeightG ?? null)
+  // a copy starts from the recipe it copies; the original is not touched until then, and not after
+  const base = recipe ?? copyOf
+  const [name, setName] = useState(recipe ? recipe.name : copyOf ? t('recipe.copyName', { name: copyOf.name }).slice(0, 120) : (meal?.name ?? ''))
+  const [servings, setServings] = useState<number | null>(base?.servings ?? (meal ? 1 : 2))
+  const [cooked, setCooked] = useState<number | null>(base?.cookedWeightG ?? null)
   const [ings, setIngs] = useState<Ing[]>(
     () =>
-      recipe?.ingredients
+      base?.ingredients
         .filter((i) => i.foodId)
-        .map((i) => ({ key: i.id, foodId: i.foodId!, name: i.name, brand: i.brand, basis: { ...i.snapshot }, amount: i.amount, unit: i.unit })) ??
+        .map((i) => ({ key: copyOf ? uuid() : i.id, foodId: i.foodId!, name: i.name, brand: i.brand, basis: { ...i.snapshot }, amount: i.amount, unit: i.unit })) ??
       fromFoods.map((e) => ({ key: e.id, foodId: e.foodId!, name: e.name, brand: e.brand, basis: { ...e.snapshot, flags: e.snapshot.flags }, amount: e.amount, unit: e.unit, entryId: e.id })),
   )
   const [picking, setPicking] = useState(false)
@@ -85,7 +92,7 @@ function Editor({ recipe, meal }: { recipe: RecipeDto | null; meal?: FromMeal | 
   const [link, setLink] = useState('')
   const [unplaced, setUnplaced] = useState<{ line: string; query: string }[]>([])
   const [placing, setPlacing] = useState<{ line: string; query: string } | null>(null)
-  const [source, setSource] = useState<string | null>(null)
+  const [source, setSource] = useState<string | null>(copyOf?.notes ?? null)
 
   async function importLink() {
     setBusy(true)
@@ -244,6 +251,7 @@ function Editor({ recipe, meal }: { recipe: RecipeDto | null; meal?: FromMeal | 
       {!ings.length && <p className="small muted mb-3">{t('recipe.empty')}</p>}
 
       <button className="btn primary mb-2" onClick={save} disabled={busy || !name.trim() || !servings || !ings.some((i) => i.amount)}>{t('common.save')}</button>
+      {recipe && <button className="btn mb-2" onClick={() => router.push(`/recipes/new?copy=${recipe.id}`)}><Icon name="copy" /> {t('common.duplicate')}</button>}
       {recipe && <button className="btn danger" onClick={remove}><Icon name="trash" /> {t('common.delete')}</button>}
       <FoodPicker open={picking} onClose={() => { setPicking(false); setPlacing(null) }} onPick={add} initialQuery={placing?.query ?? ''} scan />
     </>
