@@ -358,7 +358,8 @@ export const FREQUENT_PERIODS = [30, 90, 365, 0] as const
  */
 export async function frequentFoods(db: Db, userId: string, opts: { today: string; meal?: string; limit?: number; days?: number }) {
   const days = opts.days ?? FREQUENT_DAYS
-  const from = days > 0 ? new Date(Date.parse(opts.today + 'T12:00:00Z') - days * 86_400_000).toISOString().slice(0, 10) : '0001-01-01'
+  // today counts as one of the days
+  const from = days > 0 ? new Date(Date.parse(opts.today + 'T12:00:00Z') - (days - 1) * 86_400_000).toISOString().slice(0, 10) : '0001-01-01'
   const inMeal = opts.meal ? sql`and meal_slot = ${opts.meal}` : sql``
   const res = (await db.execute(sql`
     with counted as (
