@@ -62,6 +62,8 @@ describe('frequent foods', () => {
     expect(await names()).toEqual(['Oats', 'Apple', 'Cake'])
     await set(0)
     expect(await names()).toEqual(['Oats', 'Apple', 'Cake'])
+    // 30 days are today and the 29 before it: twice on the 31st day back does not count
+    for (let i = 0; i < 2; i++) await log(ola.cookie, '2026-11-07', 'lunch', milk)
     await set(30)
     expect(await names()).toEqual(['Oats', 'Apple'])
     expect((await set(7)).status).toBe(400)
