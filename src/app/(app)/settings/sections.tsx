@@ -573,6 +573,7 @@ function DrinksPage() {
 function MealsPage() {
   const { t, user } = useApp()
   const patch = usePatchMe()
+  const saving = useRef<Promise<unknown>>(Promise.resolve())
   const [slots, setSlots] = useState(user.settings.mealSlots)
   const dirty = JSON.stringify(slots) !== JSON.stringify(user.settings.mealSlots)
   return (
@@ -592,6 +593,17 @@ function MealsPage() {
           <span className="lrow-i"><Icon name="plus" /></span>
           <span className="lrow-t">{t('settings.addMeal')}</span>
         </button>
+      </Section>
+      <Section footer={t('settings.frequentHint')}>
+        <SelectRow
+          icon="repeat"
+          tint="var(--teal)"
+          title={t('settings.frequent')}
+          value={user.settings.frequentDays ?? 90}
+          options={[30, 90, 365, 0].map((d) => ({ value: d, label: t(`settings.frequent.${d}` as MessageKey) }))}
+          // one save after the other, so a slower answer cannot put an older choice back
+          onChange={(d) => { saving.current = saving.current.then(() => patch({ settings: { frequentDays: d } })).then(() => invalidate('/api/v1/foods/frequent')) }}
+        />
       </Section>
       <div className={'save-bar' + (dirty ? ' show' : '')}>
         <button className="btn primary" disabled={!dirty || slots.some((s) => !s.name.trim())} onClick={() => patch({ settings: { mealSlots: slots.map((s) => ({ ...s, name: s.name.trim() })) } }).then(() => toast(t('common.saved')))}>
