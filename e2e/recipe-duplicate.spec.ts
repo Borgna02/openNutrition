@@ -27,3 +27,19 @@ test('duplicate a recipe', async ({ page }) => {
     ['Weekday ragu', 4, [300, 200]],
   ])
 })
+
+test('Duplicate under Log when a recipe is opened in the list', async ({ page }) => {
+  const r = await page.request.post('/api/v1/auth/register', { data: { email: `dups-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Sheet' } })
+  expect(r.status()).toBe(201)
+  await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true } } })
+  const food = (await (await page.request.post('/api/v1/foods', { data: { name: 'Sheet rice', basisUnit: 'g', nutrients: { energy: 130 } } })).json()).food.id as string
+  await page.request.post('/api/v1/recipes', { data: { name: 'Sheet risotto', servings: 2, ingredients: [{ foodId: food, amount: 200, unit: 'g' }] } })
+  await page.goto('/foods')
+  await page.getByRole('radio', { name: 'Recipes' }).click()
+  await page.getByRole('button', { name: /^Sheet risotto/ }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: /^Log/ })).toBeVisible()
+  await dialog.getByRole('link', { name: 'Duplicate' }).click()
+  await expect(page).toHaveURL(/\/recipes\/new\?copy=/)
+  await expect(page.locator('#r-name')).toHaveValue('Sheet risotto (copy)')
+})
