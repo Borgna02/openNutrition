@@ -89,7 +89,8 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   const imperial = user.unitSystem === 'imperial'
   // from a meal: its foods (a quick entry or a recipe has no food behind it and stays out), one portion
   // always in grams (millilitres by volume), whatever it was logged in; a recipe takes 60 ingredients at most
-  const fromFoods = (meal?.entries ?? []).flatMap((e) => { const i = ingredientFromEntry(e); return i ? [{ e, i }] : [] }).slice(0, 60)
+  const usable = (meal?.entries ?? []).flatMap((e) => { const i = ingredientFromEntry(e); return i ? [{ e, i }] : [] })
+  const fromFoods = usable.slice(0, 60)
   const [replace, setReplace] = useState(true)
   // a copy starts from the recipe it copies; the original is not touched until then, and not after
   const base = recipe ?? copyOf
@@ -223,7 +224,8 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
               <Switch checked={replace} onChange={setReplace} label={t('recipe.fromMealSwap', { meal: meal.name })} />
             </div>
           </div>
-          {meal.entries.length > fromFoods.length && <div className="sect-f">{t('recipe.fromMealLeft')}</div>}
+          {meal.entries.length > usable.length && <div className="sect-f">{t('recipe.fromMealLeft')}</div>}
+          {usable.length > fromFoods.length && <div className="sect-f">{t('recipe.fromMealMax')}</div>}
         </section>
       )}
 
