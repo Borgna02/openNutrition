@@ -1524,6 +1524,7 @@ const zh: Record<MessageKey, string> = {
   'recipe.fromMealSwapOn': "用一份菜谱替换日记里的这些食物，数值不变。",
   'recipe.fromMealSwapOff': "这一餐保持不变。",
   'recipe.fromMealLeft': "这一餐里的快速记录和菜谱不计入。",
+  'recipe.fromMealMax': "一个菜谱最多 60 种食材：其余食物仍留在这一餐里，不计入菜谱。",
   'recipe.fromMealDone': "菜谱已保存，现在在{meal}里",
   'offc.title': "Open Food Facts",
   'offc.country': "我的国家/地区",

@@ -1592,6 +1592,7 @@ const zhHant: Record<MessageKey, string> = {
   'recipe.fromMealSwapOn': '用一份食譜取代日記裡的這些食物，數值不變。',
   'recipe.fromMealSwapOff': '這一餐維持原樣。',
   'recipe.fromMealLeft': '這一餐裡的快速輸入和食譜不會算進去。',
+  'recipe.fromMealMax': "一份食譜最多 60 種食材：其餘食物仍留在這一餐裡，不會算進食譜。",
   'recipe.fromMealDone': '食譜已儲存，現在在{meal}裡',
   'offc.title': 'Open Food Facts',
   'offc.country': '我的國家或地區',

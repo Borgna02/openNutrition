@@ -1517,6 +1517,7 @@ const en = {
   'recipe.fromMealSwapOn': "One portion takes the place of these foods in the diary, same numbers.",
   'recipe.fromMealSwapOff': "The meal stays as it is.",
   'recipe.fromMealLeft': "Quick entries and recipes in the meal stay out.",
+  'recipe.fromMealMax': "A recipe takes 60 ingredients: the other foods stay in the meal, outside the recipe.",
   'recipe.fromMealDone': "Recipe saved, and it is in {meal} now",
   'offc.title': "Open Food Facts",
   'offc.country': "My country",

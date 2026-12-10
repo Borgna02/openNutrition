@@ -1477,6 +1477,7 @@ const vi: Record<MessageKey, string> = {
   'recipe.fromMealSwapOn': "Một phần ăn thay cho các món này trong nhật ký, cùng số liệu.",
   'recipe.fromMealSwapOff': "Bữa ăn giữ nguyên.",
   'recipe.fromMealLeft': "Mục nhập nhanh và công thức trong bữa được để riêng.",
+  'recipe.fromMealMax': "Một công thức có tối đa 60 nguyên liệu: các món còn lại ở trong bữa, ngoài công thức.",
   'recipe.fromMealDone': "Đã lưu công thức, giờ đã có trong {meal}",
   'offc.title': "Open Food Facts",
   'offc.country': "Quốc gia của tôi",

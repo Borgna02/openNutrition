@@ -1518,6 +1518,7 @@ const es: Record<MessageKey, string> = {
   'recipe.fromMealSwapOn': "Una porción ocupa el lugar de estos alimentos en el diario, con los mismos valores.",
   'recipe.fromMealSwapOff': "La comida se queda como está.",
   'recipe.fromMealLeft': "Las entradas rápidas y las recetas de la comida se quedan fuera.",
+  'recipe.fromMealMax': "Una receta admite 60 ingredientes: los demás alimentos se quedan en la comida, fuera de la receta.",
   'recipe.fromMealDone': "Receta guardada, ahora está en {meal}",
   'offc.title': "Open Food Facts",
   'offc.country': "Mi país",
