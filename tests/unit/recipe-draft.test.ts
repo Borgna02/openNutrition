@@ -40,6 +40,10 @@ describe('an ingredient from a diary entry', () => {
     expect(ingredientFromEntry(entry({ snapshot, unit: 'serving:s1', amount: 2 }))).toMatchObject({ amount: 2, unit: 'serving:s1' })
     expect(ingredientFromEntry(entry({ snapshot, unit: 'serving:s1', amount: 0.0002 }))!.amount).toBeGreaterThan(0)
   })
+  it('does not round a tiny amount into a different one', () => {
+    const snapshot = { ...entry().snapshot, servings: [{ id: 's1', label: 'pinch', quantity: 0.6, unit: 'g' as const }] }
+    expect(ingredientFromEntry(entry({ snapshot, unit: 'serving:s1', amount: 0.01 }))).toMatchObject({ amount: 0.006, unit: 'g' })
+  })
   it('is nothing without a food behind it', () => {
     for (const over of [{ foodId: null }, { recipeId: 'r1' }, { pending: true }, { unit: 'serving:entry' }]) expect(ingredientFromEntry(entry(over))).toBeNull()
   })

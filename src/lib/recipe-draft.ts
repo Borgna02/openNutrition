@@ -25,8 +25,9 @@ export function ingredientFromEntry(e: Entry): DraftIngredient | null {
   const s = e.snapshot
   const eaten: NutritionBasis = { basisUnit: s.basisUnit, nutrients: s.nutrients, flags: s.flags, density: s.density, servings: s.servings, defaultServingId: s.defaultServingId, packageQuantity: s.packageQuantity }
   const basis: NutritionBasis = { ...eaten, servings: s.servings.filter((x) => !personal(x.id)), defaultServingId: s.defaultServingId && !personal(s.defaultServingId) ? s.defaultServingId : null }
-  // two decimals read well in the field, but a tiny amount must not become none
-  const as = (amount: number, unit: string): DraftIngredient => ({ foodId: e.foodId!, name: e.name, brand: e.brand, basis, amount: Math.round(amount * 100) / 100 || amount, unit })
+  // two decimals read well in the field, but not where they would change a tiny amount by more than 0.1 %
+  const tidy = (n: number) => { const two = Math.round(n * 100) / 100; return Math.abs(two - n) <= n / 1000 ? two : Number(n.toPrecision(4)) }
+  const as = (amount: number, unit: string): DraftIngredient => ({ foodId: e.foodId!, name: e.name, brand: e.brand, basis, amount: tidy(amount), unit })
 
   let count: number
   try {
