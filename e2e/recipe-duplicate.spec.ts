@@ -42,4 +42,14 @@ test('Duplicate under Log when a recipe is opened in the list', async ({ page })
   await dialog.getByRole('link', { name: 'Duplicate' }).click()
   await expect(page).toHaveURL(/\/recipes\/new\?copy=/)
   await expect(page.locator('#r-name')).toHaveValue('Sheet risotto (copy)')
+
+  // a long name keeps the marker, and an ingredient whose food is gone is shown instead of dropping out
+  const gone = (await (await page.request.post('/api/v1/foods', { data: { name: 'Gone saffron', basisUnit: 'g', nutrients: { energy: 300 } } })).json()).food.id as string
+  const long = await page.request.post('/api/v1/recipes', { data: { name: 'x'.repeat(120), servings: 2, ingredients: [{ foodId: food, amount: 200, unit: 'g' }, { foodId: gone, amount: 5, unit: 'g' }] } })
+  expect(long.status()).toBe(201)
+  expect((await page.request.delete(`/api/v1/foods/${gone}`)).ok()).toBe(true)
+  await page.goto(`/recipes/new?copy=${(await long.json()).recipe.id}`)
+  await expect(page.locator('#r-name')).toHaveValue(`${'x'.repeat(113)} (copy)`)
+  await expect(page.getByText('Not matched yet')).toBeVisible()
+  await expect(page.getByText('5 g Gone saffron')).toBeVisible()
 })

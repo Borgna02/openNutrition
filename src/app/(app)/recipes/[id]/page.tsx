@@ -76,7 +76,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   const [replace, setReplace] = useState(true)
   // a copy starts from the recipe it copies; the original is not touched until then, and not after
   const base = recipe ?? copyOf
-  const [name, setName] = useState(recipe ? recipe.name : copyOf ? t('recipe.copyName', { name: copyOf.name }).slice(0, 120) : (meal?.name ?? ''))
+  const [name, setName] = useState(recipe ? recipe.name : copyOf ? t('recipe.copyName', { name: copyOf.name.slice(0, 120 - t('recipe.copyName', { name: '' }).length) }) : (meal?.name ?? ''))
   const [servings, setServings] = useState<number | null>(base?.servings ?? (meal ? 1 : 2))
   const [cooked, setCooked] = useState<number | null>(base?.cookedWeightG ?? null)
   const [ings, setIngs] = useState<Ing[]>(
@@ -90,7 +90,10 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   const [busy, setBusy] = useState(false)
   // a recipe link: lines we could not match wait here until a food is picked for them
   const [link, setLink] = useState('')
-  const [unplaced, setUnplaced] = useState<{ line: string; query: string }[]>([])
+  // in a copy, an ingredient whose food has since been deleted waits there too: it must not drop out unseen
+  const [unplaced, setUnplaced] = useState<{ line: string; query: string }[]>(() =>
+    (copyOf?.ingredients ?? []).filter((i) => !i.foodId).map((i) => ({ line: i.unit === 'g' || i.unit === 'ml' ? `${i.amount} ${i.unit} ${i.name}` : i.name, query: i.name })),
+  )
   const [placing, setPlacing] = useState<{ line: string; query: string } | null>(null)
   const [source, setSource] = useState<string | null>(copyOf?.notes ?? null)
 
