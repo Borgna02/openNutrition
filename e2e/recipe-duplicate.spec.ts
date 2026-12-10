@@ -45,11 +45,16 @@ test('Duplicate under Log when a recipe is opened in the list', async ({ page })
 
   // a long name keeps the marker, and an ingredient whose food is gone is shown instead of dropping out
   const gone = (await (await page.request.post('/api/v1/foods', { data: { name: 'Gone saffron', basisUnit: 'g', nutrients: { energy: 300 } } })).json()).food.id as string
-  const long = await page.request.post('/api/v1/recipes', { data: { name: 'x'.repeat(120), servings: 2, ingredients: [{ foodId: food, amount: 200, unit: 'g' }, { foodId: gone, amount: 5, unit: 'g' }] } })
+  const long = await page.request.post('/api/v1/recipes', { data: { name: `${'x'.repeat(112)}🍕yyyy`, servings: 2, ingredients: [{ foodId: food, amount: 200, unit: 'g' }, { foodId: gone, amount: 5, unit: 'g' }] } })
   expect(long.status()).toBe(201)
   expect((await page.request.delete(`/api/v1/foods/${gone}`)).ok()).toBe(true)
   await page.goto(`/recipes/new?copy=${(await long.json()).recipe.id}`)
-  await expect(page.locator('#r-name')).toHaveValue(`${'x'.repeat(113)} (copy)`)
+  await expect(page.locator('#r-name')).toHaveValue(`${'x'.repeat(112)} (copy)`)
   await expect(page.getByText('Not matched yet')).toBeVisible()
   await expect(page.getByText('5 g Gone saffron')).toBeVisible()
+  // its replacement takes the same quantity
+  await page.request.post('/api/v1/foods', { data: { name: 'Gone saffron spare', basisUnit: 'g', nutrients: { energy: 310 } } })
+  await page.getByRole('button', { name: 'Find', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /^Gone saffron spare/ }).click()
+  await expect(page.getByRole('textbox', { name: 'Amount' }).last()).toHaveValue('5')
 })

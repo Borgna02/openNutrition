@@ -31,6 +31,14 @@ interface Ing {
   entryId?: string
 }
 
+/** A line still without a food. One from a copy also remembers how much of it there was. */
+interface Unplaced {
+  line: string
+  query: string
+  amount?: number
+  unit?: string
+}
+
 interface RecipeDto {
   id: string
   name: string
@@ -76,7 +84,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   const [replace, setReplace] = useState(true)
   // a copy starts from the recipe it copies; the original is not touched until then, and not after
   const base = recipe ?? copyOf
-  const [name, setName] = useState(recipe ? recipe.name : copyOf ? t('recipe.copyName', { name: copyOf.name.slice(0, 120 - t('recipe.copyName', { name: '' }).length) }) : (meal?.name ?? ''))
+  const [name, setName] = useState(recipe ? recipe.name : copyOf ? t('recipe.copyName', { name: copyOf.name.slice(0, 120 - t('recipe.copyName', { name: '' }).length).replace(/[\uD800-\uDBFF]$/, '') }) : (meal?.name ?? ''))
   const [servings, setServings] = useState<number | null>(base?.servings ?? (meal ? 1 : 2))
   const [cooked, setCooked] = useState<number | null>(base?.cookedWeightG ?? null)
   const [ings, setIngs] = useState<Ing[]>(
@@ -91,10 +99,10 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   // a recipe link: lines we could not match wait here until a food is picked for them
   const [link, setLink] = useState('')
   // in a copy, an ingredient whose food has since been deleted waits there too: it must not drop out unseen
-  const [unplaced, setUnplaced] = useState<{ line: string; query: string }[]>(() =>
-    (copyOf?.ingredients ?? []).filter((i) => !i.foodId).map((i) => ({ line: i.unit === 'g' || i.unit === 'ml' ? `${i.amount} ${i.unit} ${i.name}` : i.name, query: i.name })),
+  const [unplaced, setUnplaced] = useState<Unplaced[]>(() =>
+    (copyOf?.ingredients ?? []).filter((i) => !i.foodId).map((i) => ({ line: `${i.amount} ${unitOptions({ ...i.snapshot }, t, imperial).find((u) => u.value === i.unit)?.label ?? i.unit} ${i.name}`, query: i.name, amount: i.amount, unit: i.unit })),
   )
-  const [placing, setPlacing] = useState<{ line: string; query: string } | null>(null)
+  const [placing, setPlacing] = useState<Unplaced | null>(null)
   const [source, setSource] = useState<string | null>(copyOf?.notes ?? null)
 
   async function importLink() {
@@ -129,7 +137,10 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   function add(f: Food) {
     const basis = sheetFoodFromFood(f).basis
     const d = defaultAmount(basis, imperial)
-    setIngs((s) => [...s, { key: uuid(), foodId: f.id, name: f.name, brand: f.brand, basis, amount: d.unit.startsWith('serving') ? 1 : d.amount, unit: d.unit, line: placing?.line }])
+    let q: { amount: number | null; unit: string } = { amount: d.unit.startsWith('serving') ? 1 : d.amount, unit: d.unit }
+    // the replacement takes the old quantity; if it has no such unit, the amount is asked for rather than guessed
+    if (placing?.amount) q = unitOptions(basis, t, imperial).some((u) => u.value === placing.unit) ? { amount: placing.amount, unit: placing.unit! } : { amount: null, unit: d.unit }
+    setIngs((s) => [...s, { key: uuid(), foodId: f.id, name: f.name, brand: f.brand, basis, ...q, line: placing?.line }])
     if (placing) setUnplaced((u) => u.filter((x) => x !== placing))
     setPicking(false)
     setPlacing(null)
