@@ -280,6 +280,8 @@ const de: Record<MessageKey, string> = {
   'mealNote.add': "Mahlzeit notieren",
   'mealNote.hint': "Was du gegessen hast, grob. Erfasse es später genau.",
   'mealNote.toLog': "Noch zu erfassen",
+  'mealNote.logged': "Du hast Lebensmittel für diese Mahlzeit erfasst. Notiz löschen?",
+  'mealNote.keep': "Notiz behalten",
   'pattern.title': "Muster",
   'pattern.notYet': "Muster erscheinen nach 14 vollständig erfassten Tagen. Bisher {n}, bleib dran.",
   'pattern.none': "In den letzten acht Wochen fällt nichts auf. Langweilig konstant, genau so soll es sein.",

@@ -280,6 +280,8 @@ const fr: Record<MessageKey, string> = {
   'mealNote.add': "Noter le repas",
   'mealNote.hint': "Ce que vous avez mangé, à peu près. Saisissez-le précisément plus tard.",
   'mealNote.toLog': "À saisir",
+  'mealNote.logged': "Vous avez saisi des aliments pour ce repas. Supprimer la note ?",
+  'mealNote.keep': "Garder la note",
   'pattern.title': "Tendances",
   'pattern.notYet': "Les tendances apparaissent après 14 jours complets. {n} pour l’instant, continue.",
   'pattern.none': "Rien ne ressort sur les huit dernières semaines. Régulier jusqu’à l’ennui, c’est le but.",

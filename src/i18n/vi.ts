@@ -281,6 +281,8 @@ const vi: Record<MessageKey, string> = {
   'mealNote.add': "Ghi chú bữa ăn",
   'mealNote.hint': "Bạn đã ăn gì, ghi sơ qua. Nhập chính xác sau.",
   'mealNote.toLog': "Chờ nhập",
+  'mealNote.logged': "Bạn đã nhập món cho bữa này. Xóa ghi chú?",
+  'mealNote.keep': "Giữ ghi chú",
   'pattern.title': "Xu hướng",
   'pattern.notYet': "Xu hướng sẽ hiện sau 14 ngày ghi đầy đủ. Đến nay được {n} ngày, cứ tiếp tục nhé.",
   'pattern.none': "Không có gì nổi bật trong tám tuần qua. Đều đặn đến nhàm chán, và đó chính là mục tiêu.",

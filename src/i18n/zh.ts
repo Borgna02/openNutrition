@@ -282,6 +282,8 @@ const zh: Record<MessageKey, string> = {
   'mealNote.add': "记下这一餐",
   'mealNote.hint': "大概写下吃了什么，之后再仔细记录。",
   'mealNote.toLog': "待记录",
+  'mealNote.logged': "这一餐已经记录了食物。要删除备注吗？",
+  'mealNote.keep': "保留备注",
   'pattern.title': '规律',
   'pattern.notYet': '完整记录满 14 天后才会显示规律。目前已有 {n} 天，继续加油。',
   'pattern.none': '过去八周没有发现异常。稳定得有点无聊，而这正是目标。',

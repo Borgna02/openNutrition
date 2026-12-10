@@ -10,7 +10,7 @@ import { api, invalidate } from '@/lib/client/api'
 
 type T = ReturnType<typeof useApp>['t']
 
-async function put(date: string, meal: string, text: string, t: T) {
+export async function putMealNote(date: string, meal: string, text: string, t: T) {
   try {
     await api(`/api/v1/diary/${date}/note/${meal}`, { method: 'PUT', body: { text } })
     invalidate(`/api/v1/diary/${date}`)
@@ -25,7 +25,7 @@ async function put(date: string, meal: string, text: string, t: T) {
 export function MealNoteRow({ date, meal, note, onEdit }: { date: string; meal: string; note: string; onEdit: () => void }) {
   const { t } = useApp()
   async function remove() {
-    if (await put(date, meal, '', t)) toast(t('common.deleted'), false, { label: t('common.undo'), run: () => void put(date, meal, note, t) })
+    if (await putMealNote(date, meal, '', t)) toast(t('common.deleted'), false, { label: t('common.undo'), run: () => void putMealNote(date, meal, note, t) })
   }
   return (
     <SwipeRow onDelete={() => void remove()} deleteLabel={t('common.delete')}>
@@ -52,7 +52,7 @@ export function MealNoteSheet({ date, meal, onClose }: { date: string; meal: { i
     onClose()
   }
   async function save(value: string) {
-    if (meal && (await put(date, meal.id, value, t))) close()
+    if (meal && (await putMealNote(date, meal.id, value, t))) close()
   }
   return (
     <Sheet open={!!meal} onClose={close} title={meal?.name ?? ''}>
