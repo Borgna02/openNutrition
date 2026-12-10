@@ -26,3 +26,43 @@ test('jot down a meal, change it, delete it', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
   await expect(lunch.getByText('Pasta, one apple, coffee')).toHaveCount(0)
 })
+
+test('the note stays in sight while logging, and can go once the meal is logged', async ({ page }) => {
+  const r = await page.request.post('/api/v1/auth/register', { data: { email: `jotlog-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Jot' } })
+  expect(r.status()).toBe(201)
+  await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true } } })
+  await page.request.post('/api/v1/foods', { data: { name: 'Canteen pasta', basisUnit: 'g', nutrients: { energy: 160 } } })
+  await page.goto('/')
+  const lunch = page.getByRole('region', { name: 'Lunch' })
+  const dialog = page.getByRole('dialog')
+  await lunch.getByRole('button', { name: 'More' }).click()
+  await dialog.getByRole('button', { name: 'Jot down the meal' }).click()
+  await page.getByRole('textbox', { name: 'Note' }).fill('Pasta at the canteen')
+  await page.getByRole('button', { name: 'Save' }).click()
+  const strip = page.locator('.note-strip:visible', { hasText: 'Pasta at the canteen' })
+
+  // in and out without logging: nothing is asked
+  await lunch.getByRole('link', { name: 'Add to Lunch' }).click()
+  await expect(strip).toBeVisible()
+  await page.locator('.app-stack [data-back]').click()
+  await expect(lunch.getByText('To log')).toBeVisible()
+  await expect(dialog).toHaveCount(0)
+
+  // logging: the note is there in the food's sheet too, and on leaving one can keep it
+  const log = async () => {
+    await lunch.getByRole('link', { name: 'Add to Lunch' }).click()
+    await page.getByRole('searchbox').fill('Canteen pasta')
+    await page.getByRole('button', { name: /^Canteen pasta/ }).first().click()
+    await expect(dialog.locator('.note-strip')).toContainText('Pasta at the canteen')
+    await dialog.getByRole('button', { name: /^Log/ }).click()
+    await expect(dialog).toHaveCount(0)
+    await page.locator('.app-stack [data-back]').click()
+    await expect(dialog.getByText('You logged foods for this meal. Delete the note?')).toBeVisible()
+  }
+  await log()
+  await dialog.getByRole('button', { name: 'Keep the note' }).click()
+  await expect(lunch.getByText('To log')).toBeVisible()
+  await log()
+  await dialog.getByRole('button', { name: 'Delete' }).click()
+  await expect(lunch.getByText('To log')).toHaveCount(0)
+})
