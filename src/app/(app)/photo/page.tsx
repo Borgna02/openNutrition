@@ -238,7 +238,7 @@ export default function PhotoPage() {
   return (
     <>
       <Header title={t('photo.title')} back={{ label: t('common.back'), to: '/' }} />
-      <NoteStrip />
+      <NoteStrip pinned />
       {status.loading && <Skeleton h={120} />}
       {status.error && <ErrorBox error={status.error} onRetry={status.reload} t={t} stale={!!status.data} />}
       {s && !s.enabled && (

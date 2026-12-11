@@ -834,6 +834,8 @@ body:has(.note-ask) .toast { bottom: auto; top: calc(var(--sat) + 12px); }
 /* the meal's note while its foods are logged: above the search, in a sheet's head, under a page title */
 .note-strip { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: start; margin-bottom: 10px; padding: 10px 12px; border-radius: var(--r-l, 14px); background: var(--bg-el); border: 0.5px solid var(--sep); font-size: 0.9375rem; font-weight: 400; }
 .note-strip-t { flex: 1; min-width: 0; white-space: pre-line; overflow-wrap: anywhere; max-height: 30dvh; overflow-y: auto; align-self: center; }
+.note-strip.pinned { position: sticky; top: calc(var(--sat) + 4px); z-index: 6; }
+.note-strip.pinned::before { content: ""; position: absolute; inset-inline: -17px; bottom: 100%; height: calc(var(--sat) + 5px); background: var(--bg); }
 .meal-again .lrow-t { color: var(--label); }
 .meal-again-i { width: 28px; height: 28px; border-radius: 8px; flex: none; display: grid; place-items: center; color: var(--acc-ink); background: var(--acc-soft); font-size: 0.9375rem; margin-inline-end: 10px; }
 /* Settings, Meal plan: a line and its meal and days under it */

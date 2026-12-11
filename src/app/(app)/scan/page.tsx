@@ -77,7 +77,7 @@ export default function ScanPage() {
   return (
     <>
       <Header title={t('scan.title')} back={{ label: t('common.back'), to: '/' }} />
-      <NoteStrip />
+      <NoteStrip pinned />
       <BarcodeScanner onDetected={lookup} paused={paused} rearm={rearm} />
       <p className="small muted mb-4">{t('scan.permission')}</p>
 

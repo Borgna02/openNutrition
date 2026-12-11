@@ -164,7 +164,7 @@ export default function ContributePage() {
   return (
     <>
       <Header title={editId ? t('contribute.editTitle') : copyId ? t('contribute.copyTitle') : t('contribute.title')} back={{ label: t('common.back'), to: '/' }} />
-      <NoteStrip />
+      <NoteStrip pinned />
       <p className="small muted mb-4">{copyId ? t('contribute.copyHint') : t('contribute.hint')}</p>
       {ai.data?.enabled && !ai.data.consentRequired && (
         <section className="card">
