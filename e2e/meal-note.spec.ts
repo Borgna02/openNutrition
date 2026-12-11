@@ -66,3 +66,27 @@ test('the note stays in sight while logging, and can go once the meal is logged'
   await dialog.getByRole('button', { name: 'Delete' }).click()
   await expect(lunch.getByText('To log')).toHaveCount(0)
 })
+
+test('food added from another tab asks too, once that tab is left', async ({ page }) => {
+  const r = await page.request.post('/api/v1/auth/register', { data: { email: `jottab-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Jot' } })
+  expect(r.status()).toBe(201)
+  await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true } } })
+  await page.request.post('/api/v1/foods', { data: { name: 'Corner bar toast', basisUnit: 'g', nutrients: { energy: 250 } } })
+  const d = await page.evaluate(() => new Date().toLocaleDateString('en-CA'))
+  for (const meal of ['breakfast', 'lunch', 'dinner', 'snacks']) await page.request.put(`/api/v1/diary/${d}/note/${meal}`, { data: { text: 'A toast at the bar' } })
+  await page.goto('/foods')
+  const dialog = page.getByRole('dialog')
+  await page.getByRole('searchbox').fill('Corner bar toast')
+  await page.getByRole('button', { name: /^Corner bar toast/ }).first().click()
+  await dialog.getByRole('button', { name: /^Log/ }).click()
+  await expect(dialog).toHaveCount(0)
+  // still looking for food: nothing yet
+  await page.waitForTimeout(900)
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('navigation').getByRole('link', { name: 'Today' }).click()
+  await expect(dialog.getByText('You logged foods for this meal. Delete the note?')).toBeVisible()
+  // the "Logged" message does not sit on the question
+  const toast = await page.locator('.toast').boundingBox()
+  const sheet = await dialog.boundingBox()
+  if (toast && sheet) expect(toast.y + toast.height).toBeLessThanOrEqual(sheet.y)
+})

@@ -830,6 +830,7 @@ button.train-chip::after { content: ''; position: absolute; inset: -9px 0; }
 
 .meal-i { width: 32px; height: 32px; border-radius: 9px; flex: none; display: grid; place-items: center; color: var(--tint); background: color-mix(in srgb, var(--tint) 16%, transparent); font-size: 1.125rem; }
 .meal-again { border-top: 0.5px solid var(--sep); }
+body:has(.note-ask) .toast { bottom: auto; top: calc(var(--sat) + 12px); }
 /* the meal's note while its foods are logged: above the search, in a sheet's head, under a page title */
 .note-strip { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: start; margin-bottom: 10px; padding: 10px 12px; border-radius: var(--r-l, 14px); background: var(--bg-el); border: 0.5px solid var(--sep); font-size: 0.9375rem; font-weight: 400; }
 .note-strip-t { flex: 1; min-width: 0; white-space: pre-line; overflow-wrap: anywhere; max-height: 30dvh; overflow-y: auto; align-self: center; }
