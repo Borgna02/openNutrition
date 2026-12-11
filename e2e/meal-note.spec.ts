@@ -44,6 +44,16 @@ test('the note stays in sight while logging, and can go once the meal is logged'
   // in and out without logging: nothing is asked
   await lunch.getByRole('link', { name: 'Add to Lunch' }).click()
   await expect(strip).toBeVisible()
+  // and stays there while a long page of the flow scrolls
+  const today = await page.evaluate(() => new Date().toLocaleDateString('sv'))
+  await page.goto(`/contribute?date=${today}&meal=lunch`)
+  await expect(strip).toBeVisible()
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(200)
+  await expect(strip).toBeInViewport()
+  await page.goto('/')
+  await lunch.getByRole('link', { name: 'Add to Lunch' }).click()
+  await expect(strip).toBeVisible()
   await page.locator('.app-stack [data-back]').click()
   await expect(lunch.getByText('To log')).toBeVisible()
   await expect(dialog).toHaveCount(0)
