@@ -1,10 +1,11 @@
 'use client'
 // Contribute a missing product from its nutrition label. Empty fields stay unknown.
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useApp } from '@/components/AppProvider'
 import { defaultMeal } from '@/components/AddSheet'
 import { FoodSheet, sheetFoodFromFood, type SheetFood } from '@/components/FoodSheet'
+import { EnergySuggestion, suggestedKcal } from '@/components/EnergySuggestion'
 import Icon from '@/components/Icon'
 import { Header, NumberInput, Segmented, toast, errorText } from '@/components/ui'
 import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
@@ -14,16 +15,17 @@ import type { MessageKey } from '@/i18n'
 import { alcoholGrams, SODIUM_TO_SALT } from '@/lib/nutrients/units'
 
 // EU labels state salt; we store sodium (salt / 2.5).
+// Macros and alcohol first: the energy comes after them, with what they add up to suggested.
 const FIELDS: { key: string; unit: string }[] = [
-  { key: 'energy', unit: 'kcal' },
   { key: 'fat', unit: 'g' },
   { key: 'saturated_fat', unit: 'g' },
   { key: 'carbohydrate', unit: 'g' },
   { key: 'sugars', unit: 'g' },
   { key: 'fibre', unit: 'g' },
   { key: 'protein', unit: 'g' },
-  { key: 'salt', unit: 'g' },
   { key: 'alcohol', unit: 'g' },
+  { key: 'energy', unit: 'kcal' },
+  { key: 'salt', unit: 'g' },
 ]
 
 export default function ContributePage() {
@@ -124,6 +126,9 @@ export default function ContributePage() {
     }
   }
   const kj = user.energyUnit === 'kj'
+  // for the same amount the values are typed for: 100, or one serving
+  const volGrams = basis === 'ml' && vol !== null && (per === '100' || servingSize) ? alcoholGrams(per === '100' ? 100 : servingSize!, vol) : null
+  const suggested = suggestedKcal({ protein: vals.protein, carbohydrate: vals.carbohydrate, fat: vals.fat, fibre: vals.fibre, alcohol: volGrams ?? vals.alcohol })
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -219,25 +224,28 @@ export default function ContributePage() {
           )}
           <div className="form-grid">
             {FIELDS.map((f) => (
-              <div key={f.key}>
-                <label className="lbl" htmlFor={'c-' + f.key}>
-                  {t(`nutrient.${f.key}` as MessageKey)} ({f.key === 'energy' && kj ? 'kJ' : f.unit})
-                </label>
-                <NumberInput id={'c-' + f.key} className="field on2" value={vals[f.key] ?? null} onChange={(v) => {
-                  setVals((s) => ({ ...s, [f.key]: v }))
-                  if (f.key === 'alcohol' && v !== null) setVol(null)
-                }} placeholder={t('common.unknown')} />
-              </div>
+              <Fragment key={f.key}>
+                <div className={f.key === 'energy' ? 'col-span-full' : undefined}>
+                  <label className="lbl" htmlFor={'c-' + f.key}>
+                    {t(`nutrient.${f.key}` as MessageKey)} ({f.key === 'energy' && kj ? 'kJ' : f.unit})
+                  </label>
+                  <NumberInput id={'c-' + f.key} className="field on2" value={vals[f.key] ?? null} onChange={(v) => {
+                    setVals((s) => ({ ...s, [f.key]: v }))
+                    if (f.key === 'alcohol' && v !== null) setVol(null)
+                  }} placeholder={t('common.unknown')} />
+                  {f.key === 'energy' && suggested !== null && <EnergySuggestion text={t('add.suggestedKcal', { kcal: kj ? `${Math.round(suggested * 4.184)} kJ` : `${suggested} kcal` })} onUse={() => setVals((s) => ({ ...s, energy: kj ? Math.round(suggested * 4.184) : suggested }))} />}
+                </div>
+                {f.key === 'alcohol' && basis === 'ml' && (
+                  <div>
+                    <label className="lbl" htmlFor="c-vol">{t('nutrient.alcohol')} (% vol)</label>
+                    <NumberInput id="c-vol" className="field on2" value={vol} onChange={(v) => {
+                      setVol(v)
+                      if (v !== null) setVals((s) => ({ ...s, alcohol: null }))
+                    }} placeholder={t('common.unknown')} />
+                  </div>
+                )}
+              </Fragment>
             ))}
-            {basis === 'ml' && (
-              <div>
-                <label className="lbl" htmlFor="c-vol">{t('nutrient.alcohol')} (% vol)</label>
-                <NumberInput id="c-vol" className="field on2" value={vol} onChange={(v) => {
-                  setVol(v)
-                  if (v !== null) setVals((s) => ({ ...s, alcohol: null }))
-                }} placeholder={t('common.unknown')} />
-              </div>
-            )}
           </div>
         </div>
         <div className="card">
