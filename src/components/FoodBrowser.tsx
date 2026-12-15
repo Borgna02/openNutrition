@@ -3,6 +3,7 @@
 // and "add to a meal" (the meal is set). Search sits on top and searches as you type; without a
 // query the lists below show what is quick to reach: recent, favourites, recipes, saved meals,
 // own products and the catalogue's categories.
+import { alcoholGrams } from '@/lib/nutrients/units'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
@@ -605,13 +606,18 @@ function QuickSheet({ open, onClose, date, meal }: { open: boolean; onClose: () 
   const [name, setName] = useState('')
   const [vals, setVals] = useState<Record<string, number | null>>({ energy: null, protein: null, carbohydrate: null, fat: null })
   const [busy, setBusy] = useState(false)
+  // a drink: % vol and how much of it, instead of grams of alcohol
+  const [vol, setVol] = useState<number | null>(null)
+  const [ml, setMl] = useState<number | null>(null)
   const kj = user.energyUnit === 'kj'
-  // 4 kcal per g protein and carbs, 9 per g fat, when the energy was left empty
-  // only with all three: a missing one is unknown, not zero
-  const fromMacros = vals.energy === null && vals.protein !== null && vals.carbohydrate !== null && vals.fat !== null ? Math.round(vals.protein * 4 + vals.carbohydrate * 4 + vals.fat * 9) : null
+  const alcohol = vol !== null ? (ml !== null ? alcoholGrams(ml, vol) : null) : (vals.alcohol ?? null)
+  // 4 kcal per g protein and carbs, 9 per g fat, 7 per g alcohol, when the energy was left empty
+  // only with all three macros: a missing one is unknown, not zero
+  const fromMacros = vals.energy === null && vals.protein !== null && vals.carbohydrate !== null && vals.fat !== null ? Math.round(vals.protein * 4 + vals.carbohydrate * 4 + vals.fat * 9 + (alcohol ?? 0) * 7) : null
   async function save() {
     const nutrients: Record<string, number> = {}
     for (const [k, v] of Object.entries(vals)) if (v !== null) nutrients[k] = k === 'energy' && kj ? v / 4.184 : v
+    if (alcohol !== null) nutrients.alcohol = alcohol
     // only macros off a label or a menu: the energy follows from them
     if (nutrients.energy === undefined && fromMacros !== null) nutrients.energy = fromMacros
     setBusy(true)
@@ -645,10 +651,33 @@ function QuickSheet({ open, onClose, date, meal }: { open: boolean; onClose: () 
         {field('protein', t('nutrient.protein'))}
         {field('carbohydrate', t('nutrient.carbohydrate'))}
         {field('fat', t('nutrient.fat'))}
+        <label className="lrow t-row" htmlFor="q-alcohol">
+          <span className="lrow-m"><span className="lrow-t">{t('nutrient.alcohol')}</span></span>
+          <NumberInput id="q-alcohol" value={vals.alcohol ?? null} onChange={(v) => {
+            setVals((s) => ({ ...s, alcohol: v }))
+            if (v !== null) setVol(null)
+          }} placeholder={vol !== null && alcohol !== null ? String(Math.round(alcohol * 10) / 10) : '–'} className="t-in num" />
+          <span className="t-u">g</span>
+        </label>
+        <label className="lrow t-row" htmlFor="q-vol">
+          <span className="lrow-m"><span className="lrow-t">{t('nutrient.alcohol')} (% vol)</span></span>
+          <NumberInput id="q-vol" value={vol} onChange={(v) => {
+            setVol(v)
+            if (v !== null) setVals((s) => ({ ...s, alcohol: null }))
+          }} placeholder="–" className="t-in num" />
+          <span className="t-u">%</span>
+        </label>
+        {vol !== null && (
+          <label className="lrow t-row" htmlFor="q-ml">
+            <span className="lrow-m"><span className="lrow-t">{t('food.amount')}</span></span>
+            <NumberInput id="q-ml" value={ml} onChange={setMl} placeholder="–" className="t-in num" />
+            <span className="t-u">ml</span>
+          </label>
+        )}
       </div>
       {fromMacros !== null && <p className="small muted mb-1">{t('add.fromMacros', { kcal: kj ? `${Math.round(fromMacros * 4.184)} kJ` : `${fromMacros} kcal` })}</p>}
       <div className="sheet-foot">
-        <button className="btn primary" disabled={busy || Object.values(vals).every((v) => v === null)} onClick={save}>{t('food.log')}</button>
+        <button className="btn primary" disabled={busy || (Object.values(vals).every((v) => v === null) && alcohol === null) || (vol !== null && ml === null)} onClick={save}>{t('food.log')}</button>
       </div>
     </Sheet>
   )

@@ -11,7 +11,7 @@ import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
 import { goBack, localISO } from '@/lib/client/format'
 import type { Food } from '@/lib/client/types'
 import type { MessageKey } from '@/i18n'
-import { SODIUM_TO_SALT } from '@/lib/nutrients/units'
+import { alcoholGrams, SODIUM_TO_SALT } from '@/lib/nutrients/units'
 
 // EU labels state salt; we store sodium (salt / 2.5).
 const FIELDS: { key: string; unit: string }[] = [
@@ -23,6 +23,7 @@ const FIELDS: { key: string; unit: string }[] = [
   { key: 'fibre', unit: 'g' },
   { key: 'protein', unit: 'g' },
   { key: 'salt', unit: 'g' },
+  { key: 'alcohol', unit: 'g' },
 ]
 
 export default function ContributePage() {
@@ -38,6 +39,8 @@ export default function ContributePage() {
   // labels often only state values for one serving (30 g): typed as printed, turned into per 100 on save
   const [per, setPer] = useState<'100' | 'serving'>('100')
   const [vals, setVals] = useState<Record<string, number | null>>({})
+  // for a drink, the % vol printed on the bottle instead of grams of alcohol: typing one clears the other
+  const [vol, setVol] = useState<number | null>(null)
   const [servingLabel, setServingLabel] = useState('')
   const [servingSize, setServingSize] = useState<number | null>(null)
   const [pkg, setPkg] = useState<number | null>(null)
@@ -106,6 +109,7 @@ export default function ContributePage() {
         next[f.key] = v === undefined ? null : Math.round(v * 10) / 10
       }
       setVals(next)
+      if (next.alcohol !== null) setVol(null)
       // values per serving without a printed weight: the form asks for the weight
       setPer(label.perServing ? 'serving' : '100')
       setBasis(label.basisUnit)
@@ -135,6 +139,8 @@ export default function ContributePage() {
       else if (f.key === 'energy') nutrients.energy = kj ? v / 4.184 : v
       else nutrients[f.key] = v
     }
+    // a concentration: the same per 100 ml whatever the serving
+    if (basis === 'ml' && vol !== null) nutrients.alcohol = alcoholGrams(100, vol)
     try {
       const r = await api<{ food: Food }>(editId ? `/api/v1/foods/${editId}` : '/api/v1/foods', {
         method: editId ? 'PUT' : 'POST',
@@ -217,9 +223,21 @@ export default function ContributePage() {
                 <label className="lbl" htmlFor={'c-' + f.key}>
                   {t(`nutrient.${f.key}` as MessageKey)} ({f.key === 'energy' && kj ? 'kJ' : f.unit})
                 </label>
-                <NumberInput id={'c-' + f.key} className="field on2" value={vals[f.key] ?? null} onChange={(v) => setVals((s) => ({ ...s, [f.key]: v }))} placeholder={t('common.unknown')} />
+                <NumberInput id={'c-' + f.key} className="field on2" value={vals[f.key] ?? null} onChange={(v) => {
+                  setVals((s) => ({ ...s, [f.key]: v }))
+                  if (f.key === 'alcohol' && v !== null) setVol(null)
+                }} placeholder={t('common.unknown')} />
               </div>
             ))}
+            {basis === 'ml' && (
+              <div>
+                <label className="lbl" htmlFor="c-vol">{t('nutrient.alcohol')} (% vol)</label>
+                <NumberInput id="c-vol" className="field on2" value={vol} onChange={(v) => {
+                  setVol(v)
+                  if (v !== null) setVals((s) => ({ ...s, alcohol: null }))
+                }} placeholder={t('common.unknown')} />
+              </div>
+            )}
           </div>
         </div>
         <div className="card">
