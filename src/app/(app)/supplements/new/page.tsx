@@ -11,7 +11,7 @@ import { Header, NumberInput, toast, errorText } from '@/components/ui'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { NUTRIENTS } from '@/lib/nutrients/registry'
 import { elementalFromCompoundPreview } from '@/components/compoundPreview'
-import { atwaterKcal } from '@/lib/nutrients/units'
+import { atwaterKcal } from '@/lib/nutrients/calc'
 import type { MessageKey } from '@/i18n'
 import type { Supplement } from '@/lib/client/types'
 
