@@ -371,7 +371,7 @@ function FindSheet({ open, onClose, onOpen }: { open: boolean; onClose: () => vo
           ))}
         </section>
       )}
-      <Link href="/supplements/new" className="btn plain sm !w-full"><Icon name="pencil" /> {t('supp.addOwn')}</Link>
+      {!unknown && <Link href="/supplements/new" className="btn plain sm !w-full"><Icon name="pencil" /> {t('supp.addOwn')}</Link>}
     </Sheet>
   )
 }
