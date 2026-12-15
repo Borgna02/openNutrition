@@ -341,9 +341,9 @@ export default function TodayPage() {
                     ? filled
                       ? t('meal.ofGoal', { v: total.totals.energy !== undefined ? fmt.energyNum(total.totals.energy) : '?', goal: fmt.energy(mealGoal(m.id)!) })
                       : t('meal.budget', { goal: fmt.energy(mealGoal(m.id)!) })
-                    : filled ? (total.totals.energy !== undefined ? fmt.energy(total.totals.energy) : t('common.unknown')) : bare ? null : t('meal.empty')}
+                    : filled ? (total.totals.energy !== undefined ? fmt.energy(total.totals.energy) : m.entries.length ? t('common.unknown') : null) : bare ? null : t('meal.empty')}
                   {isPartial(total, 'energy') && <span className="miss"> · ≥</span>}
-                  {filled && total.totals.protein !== undefined && ` · ${fmt.num(total.totals.protein, 0)} g ${t('nutrient.protein')}`}
+                  {filled && total.totals.protein !== undefined && `${total.totals.energy !== undefined || m.entries.length ? ' · ' : ''}${fmt.num(total.totals.protein, 0)} g ${t('nutrient.protein')}`}
                 </div>
               </div>
               <button className="iconbtn" onClick={() => setMealMenu(m.id)} aria-label={t('common.more')} data-tour="meal-more">
@@ -391,8 +391,9 @@ export default function TodayPage() {
             {supps.map((h) => (
               <SwipeRow key={h.id} onDelete={() => removeSupplement(h)} deleteLabel={t('common.delete')}>
                 <div className="lrow">
+                  <span className="lrow-i" style={{ '--tint': 'var(--green)' } as React.CSSProperties} aria-hidden="true"><Icon name="pill" /></span>
                   <span className="lrow-m">
-                    <span className="lrow-t clamp2"><Icon name="pill" className="me-1 dim" />{h.snapshot.name}</span>
+                    <span className="lrow-t clamp2">{h.snapshot.name}</span>
                     <span className="lrow-s truncate">{h.servings} × {h.snapshot.servingQuantity} {unitWord(h.snapshot.servingUnit, t)}{!h.countsTowardTotals ? ` · ${t('supp.notCounted')}` : ''}</span>
                   </span>
                   {h.nutrients.energy !== undefined && <span className="lrow-v num">{fmt.energyNum(h.nutrients.energy)}</span>}
