@@ -15,10 +15,11 @@ import Icon from './Icon'
 import { NutrientRows } from './NutrientRows'
 import { DatePill, NumberInput, Sheet, Stepper, Switch, toast, errorText } from './ui'
 import { addDays, localISO, PLAN_DAYS, relDay } from '@/lib/client/format'
+import { EnergySuggestion, suggestedKcal } from './EnergySuggestion'
 import { isQuickEntry } from '@/lib/quickEntry'
 import { convertAmount, defaultAmount, quickAmounts, stepFor, unitOptions } from './units'
 
-const QUICK_KEYS = ['energy', 'protein', 'carbohydrate', 'fat'] as const
+const QUICK_KEYS = ['protein', 'carbohydrate', 'fat', 'alcohol', 'energy'] as const
 type QuickKey = (typeof QUICK_KEYS)[number]
 
 export interface SheetFood {
@@ -174,6 +175,7 @@ function FoodForm({ onClose, food: given, date, meal, entry, sourceKind = 'searc
     const v = given.basis.nutrients[k]
     return v === undefined ? null : Math.round((k === 'energy' && kj ? v * 4.184 : v) * 10) / 10
   }
+  const suggested = quick ? suggestedKcal({ protein: food.basis.nutrients.protein, carbohydrate: food.basis.nutrients.carbohydrate, fat: food.basis.nutrients.fat, fibre: food.basis.nutrients.fibre, alcohol: food.basis.nutrients.alcohol }) : null
   // the allergens this person avoids, as the label declares them
   const avoid = (food.scores?.allergens ?? []).filter((a) => user.settings.allergens?.includes(a))
   const avoidTraces = (food.scores?.traces ?? []).filter((a) => user.settings.allergens?.includes(a))
@@ -359,6 +361,11 @@ function FoodForm({ onClose, food: given, date, meal, entry, sourceKind = 'searc
               </label>
             ))}
           </div>
+          {suggested !== null && (
+            <div className="-mt-2 mb-3">
+              <EnergySuggestion text={t('add.suggestedKcal', { kcal: kj ? `${Math.round(suggested * 4.184)} kJ` : `${suggested} kcal` })} onUse={() => setEdits((s) => ({ ...s, energy: kj ? Math.round(suggested * 4.184) : suggested }))} />
+            </div>
+          )}
         </>
       )}
 
