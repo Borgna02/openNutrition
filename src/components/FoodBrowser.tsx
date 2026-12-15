@@ -612,10 +612,10 @@ function QuickSheet({ open, onClose, date, meal }: { open: boolean; onClose: () 
   const [ml, setMl] = useState<number | null>(null)
   const kj = user.energyUnit === 'kj'
   const alcohol = vol !== null ? (ml !== null ? alcoholGrams(ml, vol) : null) : (vals.alcohol ?? null)
-  // what the values typed so far add up to; an energy left empty is filled with it on saving, but only
-  // with all three macros: a missing one is unknown, not zero
+  // what the values typed so far add up to, a macro still empty counting as nothing: an energy left
+  // empty is filled with it on saving, as when a quick entry is updated
   const suggested = suggestedKcal({ protein: vals.protein, carbohydrate: vals.carbohydrate, fat: vals.fat, alcohol })
-  const fromMacros = vals.energy === null && vals.protein !== null && vals.carbohydrate !== null && vals.fat !== null ? suggested : null
+  const fromMacros = vals.energy === null ? suggested : null
   async function save() {
     const nutrients: Record<string, number> = {}
     for (const [k, v] of Object.entries(vals)) if (v !== null) nutrients[k] = k === 'energy' && kj ? v / 4.184 : v
