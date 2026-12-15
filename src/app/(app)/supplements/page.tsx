@@ -286,21 +286,28 @@ function FindSheet({ open, onClose, onOpen }: { open: boolean; onClose: () => vo
   const [scanning, setScanning] = useState(false)
   // a scanned code nobody has entered yet: offered to the label form
   const [unknown, setUnknown] = useState<string | null>(null)
+  // every scan ends in something to see: searching, not found, or what went wrong
+  const [looking, setLooking] = useState<string | null>(null)
+  const [scanError, setScanError] = useState<string | null>(null)
   const reset = () => {
     setScanning(false)
     setUnknown(null)
+    setScanError(null)
   }
   async function scanned(raw: string, format: BarcodeFormat) {
     const n = normalizeBarcode(raw, format)
-    if (!n) return toast(t('scan.invalid'), true)
     setScanning(false)
+    if (!n) return setScanError(t('scan.invalid'))
+    setLooking(n.canonical)
     try {
       const found = await api<{ supplement: Supplement }>(`/api/v1/supplements/barcode/${n.canonical}`)
       reset()
       onOpen(found.supplement)
     } catch (e) {
       if ((e as ApiError).status === 404) setUnknown(n.canonical)
-      else toast(errorText(e, t), true)
+      else setScanError(errorText(e, t))
+    } finally {
+      setLooking(null)
     }
   }
   const r = useApi<{ items: Supplement[] }>(open ? `/api/v1/supplements?q=${encodeURIComponent(dq)}&pageSize=20` : null)
@@ -328,11 +335,18 @@ function FindSheet({ open, onClose, onOpen }: { open: boolean; onClose: () => vo
     <Sheet open={open} onClose={() => { reset(); onClose() }} title={t('supp.find')} full>
       <div className="flex gap-2 mb-3">
       <input className="field on2 flex-1 min-w-0" type="search" enterKeyHint="search" autoFocus value={q} onChange={(e) => { setQ(e.target.value); setDsld(null) }} placeholder={t('supp.searchPlaceholder')} aria-label={t('supp.searchPlaceholder')} />
-        <button type="button" className={'iconbtn self-center' + (scanning ? ' !bg-acc-soft !text-acc-ink' : '')} onClick={() => { setUnknown(null); setScanning((v) => !v) }} aria-pressed={scanning} aria-label={t('scan.title')}><Icon name="barcode" /></button>
+        <button type="button" className={'iconbtn self-center' + (scanning ? ' !bg-acc-soft !text-acc-ink' : '')} onClick={() => { setUnknown(null); setScanError(null); setScanning((v) => !v) }} aria-pressed={scanning} aria-label={t('scan.title')}><Icon name="barcode" /></button>
       </div>
       {scanning && open && <BarcodeScanner onDetected={scanned} paused={false} />}
-      {unknown && <p className="small muted mb-3">{t('scan.notFound', { code: unknown })}</p>}
-      {r.data && r.data.items.length > 0 && (
+      {looking && <div className="card !bg-surface">{t('scan.searching', { code: looking })}</div>}
+      {scanError && <div className="banner bad"><Icon name="warning" /><span>{scanError}</span></div>}
+      {unknown && (
+        <div className="card !bg-surface">
+          <p className="font-semibold mb-3">{t('scan.notFound', { code: unknown })}</p>
+          <Link className="btn tinted" href={`/supplements/new?barcode=${unknown}`}><Icon name="pencil" /> {t('supp.addOwn')}</Link>
+        </div>
+      )}
+      {!unknown && r.data && r.data.items.length > 0 && (
         <section className="sect-b mb-3">
           {r.data.items.map((s) => (
             <button key={s.id} className="lrow tap" onClick={() => onOpen(s)}>
@@ -357,7 +371,7 @@ function FindSheet({ open, onClose, onOpen }: { open: boolean; onClose: () => vo
           ))}
         </section>
       )}
-      <Link href={unknown ? `/supplements/new?barcode=${unknown}` : '/supplements/new'} className="btn plain sm !w-full"><Icon name="pencil" /> {t('supp.addOwn')}</Link>
+      <Link href="/supplements/new" className="btn plain sm !w-full"><Icon name="pencil" /> {t('supp.addOwn')}</Link>
     </Sheet>
   )
 }
