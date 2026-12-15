@@ -4,10 +4,12 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '@/components/AppProvider'
+import { BarcodeScanner } from '@/components/BarcodeScanner'
 import { SwipeRow } from '@/components/SwipeRow'
 import Icon from '@/components/Icon'
 import { SupplementLabel } from '@/components/SupplementParts'
 import { Empty, ErrorBox, Header, Sheet, Skeleton, Stepper, Switch, toast, errorText, Tip } from '@/components/ui'
+import { normalizeBarcode, type BarcodeFormat } from '@/lib/barcode'
 import { nativeRemindersAvailable, syncNativeReminders } from '@/lib/client/nativeReminders'
 import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
 import { addDays, localISO } from '@/lib/client/format'
@@ -281,6 +283,26 @@ function FindSheet({ open, onClose, onOpen }: { open: boolean; onClose: () => vo
     const id = setTimeout(() => setDq(q.trim()), 250)
     return () => clearTimeout(id)
   }, [q])
+  const [scanning, setScanning] = useState(false)
+  // a scanned code nobody has entered yet: offered to the label form
+  const [unknown, setUnknown] = useState<string | null>(null)
+  const reset = () => {
+    setScanning(false)
+    setUnknown(null)
+  }
+  async function scanned(raw: string, format: BarcodeFormat) {
+    const n = normalizeBarcode(raw, format)
+    if (!n) return toast(t('scan.invalid'), true)
+    setScanning(false)
+    try {
+      const found = await api<{ supplement: Supplement }>(`/api/v1/supplements/barcode/${n.canonical}`)
+      reset()
+      onOpen(found.supplement)
+    } catch (e) {
+      if ((e as ApiError).status === 404) setUnknown(n.canonical)
+      else toast(errorText(e, t), true)
+    }
+  }
   const r = useApi<{ items: Supplement[] }>(open ? `/api/v1/supplements?q=${encodeURIComponent(dq)}&pageSize=20` : null)
   async function searchDsld() {
     setDsldBusy(true)
@@ -303,8 +325,13 @@ function FindSheet({ open, onClose, onOpen }: { open: boolean; onClose: () => vo
     }
   }
   return (
-    <Sheet open={open} onClose={onClose} title={t('supp.find')} full>
-      <input className="field on2 mb-3" type="search" enterKeyHint="search" autoFocus value={q} onChange={(e) => { setQ(e.target.value); setDsld(null) }} placeholder={t('supp.searchPlaceholder')} aria-label={t('supp.searchPlaceholder')} />
+    <Sheet open={open} onClose={() => { reset(); onClose() }} title={t('supp.find')} full>
+      <div className="flex gap-2 mb-3">
+      <input className="field on2 flex-1 min-w-0" type="search" enterKeyHint="search" autoFocus value={q} onChange={(e) => { setQ(e.target.value); setDsld(null) }} placeholder={t('supp.searchPlaceholder')} aria-label={t('supp.searchPlaceholder')} />
+        <button type="button" className={'iconbtn self-center' + (scanning ? ' !bg-acc-soft !text-acc-ink' : '')} onClick={() => { setUnknown(null); setScanning((v) => !v) }} aria-pressed={scanning} aria-label={t('scan.title')}><Icon name="barcode" /></button>
+      </div>
+      {scanning && open && <BarcodeScanner onDetected={scanned} paused={false} />}
+      {unknown && <p className="small muted mb-3">{t('scan.notFound', { code: unknown })}</p>}
       {r.data && r.data.items.length > 0 && (
         <section className="sect-b mb-3">
           {r.data.items.map((s) => (
@@ -330,7 +357,7 @@ function FindSheet({ open, onClose, onOpen }: { open: boolean; onClose: () => vo
           ))}
         </section>
       )}
-      <Link href="/supplements/new" className="btn plain sm !w-full"><Icon name="pencil" /> {t('supp.addOwn')}</Link>
+      <Link href={unknown ? `/supplements/new?barcode=${unknown}` : '/supplements/new'} className="btn plain sm !w-full"><Icon name="pencil" /> {t('supp.addOwn')}</Link>
     </Sheet>
   )
 }

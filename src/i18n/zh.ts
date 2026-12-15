@@ -507,6 +507,7 @@ const zh: Record<MessageKey, string> = {
   'supp.category': '分类',
   'supp.form': '剂型',
   'supp.barcode': '条形码',
+  'supp.barcodeKnown': '此条形码已用于',
   'supp.addIngredient': '添加配料',
   'supp.ingredientName': '配料',
   'supp.basis': '数值的含义',

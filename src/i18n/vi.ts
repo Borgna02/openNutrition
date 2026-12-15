@@ -500,6 +500,7 @@ const vi: Record<MessageKey, string> = {
   'supp.category': 'Loại',
   'supp.form': 'Dạng',
   'supp.barcode': 'Mã vạch',
+  'supp.barcodeKnown': 'Mã vạch này đã được dùng cho',
   'supp.addIngredient': 'Thêm thành phần',
   'supp.ingredientName': 'Thành phần',
   'supp.basis': 'Lượng này nghĩa là gì',

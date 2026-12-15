@@ -505,6 +505,7 @@ const fr: Record<MessageKey, string> = {
   'supp.category': 'Catégorie',
   'supp.form': 'Forme',
   'supp.barcode': 'Code-barres',
+  'supp.barcodeKnown': 'Ce code-barres est déjà utilisé par',
   'supp.addIngredient': 'Ajouter un ingrédient',
   'supp.ingredientName': 'Ingrédient',
   'supp.basis': 'Ce que la quantité désigne',

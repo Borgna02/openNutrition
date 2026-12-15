@@ -504,6 +504,7 @@ const en = {
   'supp.category': 'Category',
   'supp.form': 'Form',
   'supp.barcode': 'Barcode',
+  'supp.barcodeKnown': 'This barcode is already on',
   'supp.addIngredient': 'Add ingredient',
   'supp.ingredientName': 'Ingredient',
   'supp.basis': 'What the amount means',

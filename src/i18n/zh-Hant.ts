@@ -495,6 +495,7 @@ const zhHant: Record<MessageKey, string> = {
   'supp.category': '類別',
   'supp.form': '劑型',
   'supp.barcode': '條碼',
+  'supp.barcodeKnown': '此條碼已用於',
   'supp.addIngredient': '新增成分',
   'supp.ingredientName': '成分',
   'supp.basis': '這個數值代表',
