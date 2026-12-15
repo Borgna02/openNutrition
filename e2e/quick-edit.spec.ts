@@ -24,4 +24,12 @@ test('a quick entry can be corrected after it is logged', async ({ page }) => {
   // what was not touched stays, the values the form does not show too
   expect(entry.nutrients).toMatchObject({ energy: 750, protein: 30, fat: 20, fibre: 4 })
   await expect(lunch.getByText('Set lunch')).toBeVisible()
+
+  // an energy left empty is the one the macros add up to: on the button, and saved
+  await lunch.getByRole('button', { name: /^Set lunch/ }).click()
+  await sheet.locator('#qe-energy').fill('')
+  await expect(sheet.getByRole('button', { name: /^Update entry/ })).toContainText('308')
+  const again = page.waitForResponse((res) => res.request().method() === 'PATCH')
+  await sheet.getByRole('button', { name: /^Update entry/ }).click()
+  expect((await (await again).json()).entry.nutrients.energy).toBe(308)
 })

@@ -3,7 +3,7 @@
 // Used for new entries, editing entries, recipes and barcode results.
 import Link from 'next/link'
 import { useMemo, useState, type ReactNode } from 'react'
-import { nutrientsFor, type NutritionBasis, type Serving } from '@/lib/nutrients/calc'
+import { atwaterKcal, nutrientsFor, type NutritionBasis, type Serving } from '@/lib/nutrients/calc'
 import { ConversionError } from '@/lib/nutrients/units'
 import type { MessageKey, T } from '@/i18n'
 import { localName } from '@/i18n/locales'
@@ -154,14 +154,22 @@ function FoodForm({ onClose, food: given, date, meal, entry, sourceKind = 'searc
   const changed = typedName !== null || Object.keys(edits).length > 0
   const kj = user.energyUnit === 'kj'
   const food = useMemo(() => {
-    if (!changed) return given
     const nutrients = { ...given.basis.nutrients }
     for (const [k, v] of Object.entries(edits) as [QuickKey, number | null][]) {
       if (v === null) delete nutrients[k]
       else nutrients[k] = k === 'energy' && kj ? v / 4.184 : v
     }
+    // a quick entry without an energy gets the one its macros add up to
+    const fill = quick && nutrients.energy === undefined && (['protein', 'carbohydrate', 'fat', 'alcohol'] as const).some((k) => nutrients[k] !== undefined)
+    if (fill) nutrients.energy = Math.round(atwaterKcal({ ...nutrients, protein: nutrients.protein ?? 0, carbohydrate: nutrients.carbohydrate ?? 0, fat: nutrients.fat ?? 0 })!)
+    if (!changed && !fill) return given
     return { ...given, name: typedName?.trim() || (typedName === null ? given.name : t('add.quickTitle')), basis: { ...given.basis, nutrients, flags: {} } }
-  }, [given, changed, edits, typedName, kj, t])
+  }, [given, quick, changed, edits, typedName, kj, t])
+  // the energy that will be saved for a field left empty, shown greyed in it
+  const filled = (k: QuickKey) => {
+    const v = k === 'energy' ? food.basis.nutrients.energy : undefined
+    return v === undefined ? '–' : String(Math.round(kj ? v * 4.184 : v))
+  }
   const quickValue = (k: QuickKey) => {
     const v = given.basis.nutrients[k]
     return v === undefined ? null : Math.round((k === 'energy' && kj ? v * 4.184 : v) * 10) / 10
@@ -245,7 +253,7 @@ function FoodForm({ onClose, food: given, date, meal, entry, sourceKind = 'searc
     setBusy(true)
     try {
       if (entry) {
-        await api(`/api/v1/diary/entries/${entry.id}`, { method: 'PATCH', body: { amount, unit, mealSlot, date: day, estimated, ...(quick && changed ? { custom: { name: food.name, nutrients: food.basis.nutrients } } : {}) } })
+        await api(`/api/v1/diary/entries/${entry.id}`, { method: 'PATCH', body: { amount, unit, mealSlot, date: day, estimated, ...(quick && food !== given ? { custom: { name: food.name, nutrients: food.basis.nutrients } } : {}) } })
       } else {
         await api('/api/v1/diary/entries', {
           hint: { name: food.name, nutrients: result.r.nutrients },
@@ -346,7 +354,7 @@ function FoodForm({ onClose, food: given, date, meal, entry, sourceKind = 'searc
             {QUICK_KEYS.map((k) => (
               <label key={k} className="lrow t-row" htmlFor={'qe-' + k}>
                 <span className="lrow-m"><span className="lrow-t">{t(`nutrient.${k}` as MessageKey)}</span></span>
-                <NumberInput id={'qe-' + k} value={k in edits ? edits[k]! : quickValue(k)} onChange={(v) => setEdits((s) => ({ ...s, [k]: v }))} placeholder="–" className="t-in num" />
+                <NumberInput id={'qe-' + k} value={k in edits ? edits[k]! : quickValue(k)} onChange={(v) => setEdits((s) => ({ ...s, [k]: v }))} placeholder={filled(k)} className="t-in num" />
                 <span className="t-u">{k === 'energy' ? (kj ? 'kJ' : 'kcal') : 'g'}</span>
               </label>
             ))}
