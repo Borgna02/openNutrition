@@ -1,7 +1,7 @@
 'use client'
 // What was eaten at one meal, jotted down when there is no time to log it, to be logged properly later.
 // A reminder, not an entry: it counts toward nothing.
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useApp } from './AppProvider'
 import Icon from './Icon'
 import { SwipeRow } from './SwipeRow'
@@ -47,12 +47,18 @@ export function MealNoteSheet({ date, meal, onClose }: { date: string; meal: { i
   // what has been typed; untouched, the field shows the saved note
   const [typed, setTyped] = useState<string | null>(null)
   const text = typed ?? note
+  // which note the sheet is on now: a slow save must not close the next one
+  const on = useRef('')
+  const key = meal ? `${date} ${meal.id}` : ''
+  useEffect(() => {
+    on.current = key
+  }, [key])
   const close = () => {
     setTyped(null)
     onClose()
   }
   async function save(value: string) {
-    if (meal && (await putMealNote(date, meal.id, value, t))) close()
+    if (meal && (await putMealNote(date, meal.id, value, t)) && on.current === key) close()
   }
   return (
     <Sheet open={!!meal} onClose={close} title={meal?.name ?? ''}>

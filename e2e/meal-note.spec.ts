@@ -64,6 +64,11 @@ test('the note stays in sight while logging, and can go once the meal is logged'
     await page.getByRole('searchbox').fill('Canteen pasta')
     await page.getByRole('button', { name: /^Canteen pasta/ }).first().click()
     await expect(dialog.locator('.note-strip')).toContainText('Pasta at the canteen')
+    // the note goes with the meal picked in the sheet, not the one the screen was opened for
+    await dialog.getByRole('combobox', { name: 'Meal' }).selectOption('dinner')
+    await expect(dialog.locator('.note-strip')).toHaveCount(0)
+    await dialog.getByRole('combobox', { name: 'Meal' }).selectOption('lunch')
+    await expect(dialog.locator('.note-strip')).toBeVisible()
     await dialog.getByRole('button', { name: /^Log/ }).click()
     await expect(dialog).toHaveCount(0)
     await page.locator('.app-stack [data-back]').click()
