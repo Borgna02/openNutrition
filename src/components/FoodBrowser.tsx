@@ -602,7 +602,7 @@ function AverageBody({ onClose, date, meal, slot }: { onClose: () => void; date:
 
 /** A quick entry: a name and the numbers off a menu or a packet, for the whole portion. */
 function QuickSheet({ open, onClose, date, meal }: { open: boolean; onClose: () => void; date: string; meal: string }) {
-  const { t, user } = useApp()
+  const { t, fmt, user } = useApp()
   const router = useRouter()
   const [name, setName] = useState('')
   const [vals, setVals] = useState<Record<string, number | null>>({ energy: null, protein: null, carbohydrate: null, fat: null })
@@ -616,6 +616,8 @@ function QuickSheet({ open, onClose, date, meal }: { open: boolean; onClose: () 
   // empty is filled with it on saving, as when a quick entry is updated
   const suggested = suggestedKcal({ protein: vals.protein, carbohydrate: vals.carbohydrate, fat: vals.fat, alcohol })
   const fromMacros = vals.energy === null ? suggested : null
+  // what will be logged, on the button as when a food is logged
+  const energy = vals.energy !== null ? (kj ? vals.energy / 4.184 : vals.energy) : fromMacros
   async function save() {
     const nutrients: Record<string, number> = {}
     for (const [k, v] of Object.entries(vals)) if (v !== null) nutrients[k] = k === 'energy' && kj ? v / 4.184 : v
@@ -684,7 +686,10 @@ function QuickSheet({ open, onClose, date, meal }: { open: boolean; onClose: () 
         />
       )}
       <div className="sheet-foot">
-        <button className="btn primary" disabled={busy || (Object.values(vals).every((v) => v === null) && alcohol === null) || (vol !== null && ml === null)} onClick={save}>{t('food.log')}</button>
+        <button className="btn primary" disabled={busy || (Object.values(vals).every((v) => v === null) && alcohol === null) || (vol !== null && ml === null)} onClick={save}>
+          {t('food.log')}
+          {energy !== null && <span className="opacity-70 font-medium">· {fmt.energy(energy)}</span>}
+        </button>
       </div>
     </Sheet>
   )

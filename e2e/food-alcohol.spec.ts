@@ -40,6 +40,7 @@ test('a quick entry takes a drink as % vol and ml, and counts it in the energy',
   await sheet.locator('#q-vol').fill('5')
   await expect(sheet.getByRole('button', { name: /^Log/ })).toBeDisabled()
   await sheet.locator('#q-ml').fill('330')
+  await expect(sheet.getByRole('button', { name: /^Log/ })).toContainText('91')
   const saved = page.waitForResponse((res) => res.url().endsWith('/api/v1/diary/entries') && res.request().method() === 'POST')
   await sheet.getByRole('button', { name: /^Log/ }).click()
   const { entry } = await (await saved).json()
