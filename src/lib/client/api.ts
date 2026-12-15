@@ -3,7 +3,7 @@
 import { uuid } from '@/lib/client/uuid'
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { apiFetch } from './transport'
-import { LOGGED, loggedBy } from './logged'
+import { LOGGED, loggedBy, UNLOGGED, unloggedBy } from './logged'
 import type { NutrientMap } from '@/lib/nutrients/registry'
 import { serverReachable } from './local'
 import { enqueue, entryPreview, outboxReady, overlay, PENDING, pendingOps, queueable, subscribeOutbox, type Preview } from './outbox'
@@ -56,6 +56,8 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
   const answer = !opts.form && outboxReady() && queueable(method, path) ? ((await queued(method, path, opts)) as T) : await send<T>(path, opts)
   const logged = typeof window === 'undefined' ? [] : loggedBy(method, path, opts.body, answer)
   if (logged.length) window.dispatchEvent(new CustomEvent(LOGGED, { detail: logged }))
+  const unlogged = typeof window === 'undefined' ? null : unloggedBy(method, path)
+  if (unlogged) window.dispatchEvent(new CustomEvent(UNLOGGED, { detail: unlogged }))
   return answer
 }
 

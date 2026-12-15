@@ -1,6 +1,7 @@
 'use client'
 // Contribute a missing product from its nutrition label. Empty fields stay unknown.
 import { NoteStrip } from '@/components/NoteStrip'
+import { useLoggingAt } from '@/lib/client/mealNoteContext'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { useApp } from '@/components/AppProvider'
@@ -34,6 +35,7 @@ export default function ContributePage() {
   const params = useSearchParams()
   const date = params.get('date') ?? localISO()
   const meal = params.get('meal') ?? defaultMeal(user.settings.mealSlots)
+  useLoggingAt(date, meal)
   const [name, setName] = useState(params.get('name') ?? '')
   const [brand, setBrand] = useState('')
   const [barcode, setBarcode] = useState(params.get('barcode') ?? '')

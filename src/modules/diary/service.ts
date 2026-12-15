@@ -523,6 +523,8 @@ export async function logSavedMeal(db: Db, user: User, id: string, date: string,
 }
 
 export const noteSchema = z.object({ text: z.string().trim().max(1000) })
+/** PostgreSQL cannot store U+0000 in text. */
+export const mealNoteSchema = z.object({ text: noteSchema.shape.text.refine((s) => !s.includes('\u0000'), 'No NUL characters') })
 
 /** One note per day; an empty one removes it. */
 export async function setNote(db: Db, userId: string, date: string, text: string) {

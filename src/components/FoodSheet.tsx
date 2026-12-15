@@ -1,6 +1,7 @@
 'use client'
 // Choose an amount for a food, see the nutrition for exactly that amount, and log it.
 // Used for new entries, editing entries, recipes and barcode results.
+import { useLoggingAt } from '@/lib/client/mealNoteContext'
 import Link from 'next/link'
 import { useMemo, useState, type ReactNode } from 'react'
 import type { NutrientMap } from '@/lib/nutrients/registry'
@@ -181,6 +182,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
   const [mealSlot, setMealSlot] = useState(entry?.mealSlot ?? meal)
   const [day, setDay] = useState(entry?.date ?? date)
   const [estimated, setEstimated] = useState(entry?.estimated ?? false)
+  useLoggingAt(entry ? null : day, mealSlot)
   const [fav, setFav] = useState(!!favourite)
   const [busy, setBusy] = useState(false)
 

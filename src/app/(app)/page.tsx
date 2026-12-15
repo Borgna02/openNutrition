@@ -137,6 +137,8 @@ export default function TodayPage() {
   // (switched off in Settings, Today screen: nothing is asked of the server then)
   const hasFood = !todayHidden(user.settings.today).has('companions') && !!day.data?.meals.some((m) => m.entries.some((e) => e.foodId))
   const comp = useApi<{ meals: Record<string, { foodId: string; name: string; amount: number; unit: string; energy: number | null; with: string }[]> }>(hasFood ? `/api/v1/diary/companions?date=${date}` : null)
+  // by own key: a meal may be called anything, "constructor" too
+  const companionsOf = (meal: string) => (comp.data && Object.hasOwn(comp.data.meals, meal) ? comp.data.meals[meal] : [])
   async function addCompanion(slot: string, c: { foodId: string; name: string; amount: number; unit: string }) {
     try {
       const made = await api<Logged>('/api/v1/diary/entries', { body: { date, mealSlot: slot, foodId: c.foodId, amount: c.amount, unit: c.unit, sourceKind: 'recent' } })
@@ -322,7 +324,7 @@ export default function TodayPage() {
         {day.data?.meals.map((m) => {
           // an empty meal with nothing to offer is one quiet row; neighbouring ones group into one list
           const plan = openPlan(m.id)
-          const bare = !m.entries.length && !m.note && !plan.length && !prev.data?.meals.find((x) => x.id === m.id)?.entries.length && !comp.data?.meals[m.id]?.length
+          const bare = !m.entries.length && !m.note && !plan.length && !prev.data?.meals.find((x) => x.id === m.id)?.entries.length && !companionsOf(m.id).length
           return (
           <section key={m.id} className={'card !p-0 overflow-hidden' + (m.entries.length ? '' : ' meal-empty') + (bare ? ' meal-bare' : '')} aria-label={m.name}>
             <div className={'flex items-center gap-3 px-4 ' + (m.entries.length ? 'pt-3 pb-2' : 'py-2.5')}>
@@ -388,7 +390,7 @@ export default function TodayPage() {
               </button>
               </SwipeRow>
             ))}
-            {comp.data?.meals[m.id]?.map((c) => (
+            {companionsOf(m.id).map((c) => (
               <button key={c.foodId} className="lrow tap meal-again" onClick={() => void addCompanion(m.id, c)}>
                 <span className="meal-again-i" aria-hidden="true"><Icon name="plus" /></span>
                 <span className="lrow-m">

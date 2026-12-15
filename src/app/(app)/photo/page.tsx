@@ -2,6 +2,7 @@
 // Meal photo -> AI suggestions -> the user corrects foods and amounts -> diary.
 // Nothing is saved without the explicit "Save" below. Nutrients come from the catalogue.
 import { NoteStrip } from '@/components/NoteStrip'
+import { useLoggingAt } from '@/lib/client/mealNoteContext'
 import { uuid } from '@/lib/client/uuid'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -144,6 +145,7 @@ export default function PhotoPage() {
   const params = useSearchParams()
   const [date, setDate] = useState(params.get('date') ?? localISO())
   const [meal, setMeal] = useState(params.get('meal') ?? defaultMeal(user.settings.mealSlots))
+  useLoggingAt(date, meal)
   const status = useApi<AiStatus>('/api/v1/ai/status')
   const [preview, setPreview] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
