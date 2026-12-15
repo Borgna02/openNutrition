@@ -11,6 +11,7 @@ import { Header, NumberInput, toast, errorText } from '@/components/ui'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { NUTRIENTS } from '@/lib/nutrients/registry'
 import { elementalFromCompoundPreview } from '@/components/compoundPreview'
+import { atwaterKcal } from '@/lib/nutrients/units'
 import type { MessageKey } from '@/i18n'
 import type { Supplement } from '@/lib/client/types'
 
@@ -101,6 +102,12 @@ export default function NewSupplementPage() {
   }
 
   const set = (key: string, patch: Partial<IngRow>) => setIngs((s) => s.map((x) => (x.key === key ? { ...x, ...patch } : x)))
+
+  // the energy the macros add up to, offered while the label has no energy of its own
+  const grams = (code: string) =>
+    ings.reduce((a, i) => a + (i.amountBasis === 'nutrient' && i.nutrientCode === code && i.amount !== null ? i.amount * ({ g: 1, mg: 0.001, 'µg': 0.000001 }[i.unit] ?? 0) : 0), 0)
+  const macros = { protein: grams('protein'), carbohydrate: grams('carbohydrate'), fat: grams('fat'), fibre: grams('fibre'), alcohol: grams('alcohol') }
+  const kcal = ings.some((i) => i.amountBasis === 'nutrient' && i.nutrientCode === 'energy' && i.amount !== null) ? 0 : Math.round((atwaterKcal(macros) ?? 0) * 10) / 10
 
   async function save() {
     setBusy(true)
@@ -226,6 +233,11 @@ export default function NewSupplementPage() {
           </div>
         )
       })}
+      {kcal > 0 && (
+        <button type="button" className="btn tinted sm mb-3" onClick={() => setIngs((s) => [...s.filter((i) => i.name.trim() && i.nutrientCode !== 'energy'), { ...blank(), name: t('nutrient.energy'), amount: kcal, unit: 'kcal', nutrientCode: 'energy' }])}>
+          <Icon name="plusCircle" /> {t('add.fromMacros', { kcal: `${fmt.num(kcal, 1)} kcal` })}
+        </button>
+      )}
       <button className="btn plain mb-3" onClick={() => setIngs((s) => [...s, blank()])}><Icon name="plusCircle" /> {t('supp.addIngredient')}</button>
       <p className="small muted mb-3">{t('supp.noMedical')}</p>
       <button className="btn primary" onClick={save} disabled={busy || !name.trim() || !servingQty || (!!editId && !filled)}>{t('common.save')}</button>
