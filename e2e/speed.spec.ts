@@ -57,7 +57,7 @@ test('quick entry of a number off a menu: ≤ 4 taps', async () => {
   await tap(page.getByRole('dialog').getByRole('button', { name: 'Food', exact: true }))
   await tap(page.getByRole('button', { name: 'Quick' }))
   await page.keyboard.type('650') // the energy field has the focus
-  await tap(page.getByRole('dialog').getByRole('button', { name: 'Log', exact: true }))
+  await tap(page.getByRole('dialog').getByRole('button', { name: /^Log/ }))
   await logged('Quick entry')
   expect(taps).toBeLessThanOrEqual(4)
 })
