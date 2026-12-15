@@ -363,7 +363,8 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
 
   async function saveStack() {
     setBusy(true)
-    const schedule = times.length ? { times: [...times].sort(), days, servings: servings ?? 1 } : null
+    // without a time it is still the usual amount: what "Take" logs
+    const schedule = times.length || (servings ?? 1) !== 1 ? { times: [...times].sort(), days, servings: servings ?? 1 } : null
     try {
       if (item) await api(`/api/v1/stack/${item.id}`, { method: 'PATCH', body: { schedule, countsTowardTotals: counts, favourite: fav } })
       else await api('/api/v1/stack', { body: { supplementId: s.id, schedule, countsTowardTotals: counts, favourite: fav } })
@@ -424,6 +425,10 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
       <details className="fold" open={!logMode && !!item}>
         <summary>{item ? t('supp.planSection') : t('supp.addToStack')}</summary>
         <div className="card !bg-surface mt-2">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <div className="text-[0.9375rem]">{t('supp.servingsPerDose')}</div>
+            <div style={{ width: 150 }}><Stepper value={servings} onChange={setServings} step={1} min={0.5} max={50} ariaLabel={`${t('supp.planSection')}: ${t('supp.servingsPerDose')}`} /></div>
+          </div>
           <div className="lbl">{t('supp.times')}</div>
           <div className="flex flex-wrap gap-2 mb-3">
             {times.map((tm) => (
