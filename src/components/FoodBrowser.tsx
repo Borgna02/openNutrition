@@ -284,6 +284,8 @@ interface SearchProps {
 }
 
 function SearchResults({ q, category, byProtein, onPick, onQuick, pickedIds, mode, date, meal, onRecipe }: SearchProps) {
+  // the meal being logged, for the product form
+  const at = mode === 'log' ? `&date=${date}&meal=${meal}` : ''
   const { t, user } = useApp()
   const [page, setPage] = useState(1)
   const [seen, setSeen] = useState(q + '|' + category + '|' + byProtein)
@@ -381,7 +383,7 @@ function SearchResults({ q, category, byProtein, onPick, onQuick, pickedIds, mod
               <span className="lrow-c"><Icon name="chevronRight" /></span>
             </button>
           )}
-          <Link className="lrow tap" href={`/contribute?name=${encodeURIComponent(q)}`}>
+          <Link className="lrow tap" href={`/contribute?name=${encodeURIComponent(q)}${at}`}>
             <span className="lrow-i" style={{ '--tint': 'var(--teal)' } as React.CSSProperties}><Icon name="plusCircle" /></span>
             <span className="lrow-m"><span className="lrow-t">{t('add.contribute')}</span></span>
             <span className="lrow-c"><Icon name="chevronRight" /></span>

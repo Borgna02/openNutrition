@@ -5,13 +5,14 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useApp } from './AppProvider'
 import { defaultMeal } from './AddSheet'
-import { putMealNote } from './MealNote'
+import { putMealNote, restoreMealNote } from './MealNote'
 import Icon from './Icon'
 import { Sheet, toast } from './ui'
 import { api, useApi } from '@/lib/client/api'
 import { localISO } from '@/lib/client/format'
 import { LOGGED, UNLOGGED, type Logged } from '@/lib/client/logged'
 import { LoggingAtContext, MealNoteContext } from '@/lib/client/mealNoteContext'
+import { PENDING } from '@/lib/client/outbox'
 import type { Day } from '@/lib/client/types'
 
 /** The screens one passes through from a meal's "+" to logged food. */
@@ -42,13 +43,17 @@ export function MealNoteFlow({ children }: { children: ReactNode }) {
   const date = picked?.date ?? urlDate
   const meal = picked?.meal ?? urlMeal
 
-  const day = useApi<Day>(inFlow && date ? `/api/v1/diary/${date}` : null)
-  const note = inFlow && day.data?.date === date ? (day.data?.meals.find((m) => m.id === meal)?.note ?? null) : null
+  // a food sheet opened elsewhere (Foods, the tab bar's Add) says where it logs too
+  const active = inFlow || !!picked
+  const day = useApi<Day>(active && date ? `/api/v1/diary/${date}` : null)
+  const note = active && day.data?.date === date ? (day.data?.meals.find((m) => m.id === meal)?.note ?? null) : null
 
   // what has been logged and not yet asked about, by day and meal
   const added = useRef(new Map<string, { date: string; meal: string; ids: Set<string> }>())
   const [waiting, setWaiting] = useState(0)
   const [done, setDone] = useState<Done[]>([])
+  // additions taken back, also while their meal is being looked up
+  const cancelled = useRef(new Set<string>())
   useEffect(() => {
     const onLogged = (e: Event) => {
       for (const x of (e as CustomEvent<Logged[]>).detail) {
@@ -62,6 +67,7 @@ export function MealNoteFlow({ children }: { children: ReactNode }) {
     // an addition taken back (Undo) asks nothing, also when the question is already up
     const onUnlogged = (e: Event) => {
       const id = (e as CustomEvent<string>).detail
+      cancelled.current.add(id)
       for (const [key, x] of added.current) if (x.ids.delete(id) && !x.ids.size) added.current.delete(key)
       setDone((q) => q.flatMap((x) => (!x.ids.includes(id) ? [x] : x.ids.length > 1 ? [{ ...x, ids: x.ids.filter((y) => y !== id) }] : [])))
     }
@@ -87,8 +93,12 @@ export function MealNoteFlow({ children }: { children: ReactNode }) {
           .then((now) => {
             const m = now.meals.find((y) => y.id === x.meal)
             // an addition taken back with Undo asks nothing
-            if (!m?.note || !(x.ids.size ? m.entries.some((e) => x.ids.has(e.id)) : m.entries.length)) return
-            const found = { date: x.date, meal: m.id, name: m.name, note: m.note, ids: [...x.ids] }
+            const ids = [...x.ids].filter((id) => !cancelled.current.has(id))
+            if (!m?.note || (x.ids.size && !ids.length)) return
+            // an id from the offline queue is not the server's: then any entry in the meal counts
+            const known = ids.length > 0 && !ids.some((id) => id.startsWith(PENDING))
+            if (!(known ? m.entries.some((e) => ids.includes(e.id)) : m.entries.length)) return
+            const found = { date: x.date, meal: m.id, name: m.name, note: m.note, ids }
             setDone((q) => [...q.filter((y) => y.date !== found.date || y.meal !== found.meal), found])
           })
           .catch(() => {})
@@ -98,26 +108,34 @@ export function MealNoteFlow({ children }: { children: ReactNode }) {
   }, [looking, waiting])
 
   const ask = looking ? null : (done[0] ?? null)
-  const next = () => setDone((q) => q.slice(1))
+  // an answer belongs to the question it was given to, whatever the queue holds by then
+  const same = (x: Done) => (y: Done) => y.date === x.date && y.meal === x.meal
+  const drop = (x: Done) => setDone((q) => q.filter((y) => !same(x)(y)))
+  const [removing, setRemoving] = useState(false)
   async function remove(x: Done) {
-    // changed meanwhile (another device or tab): ask again, about the note as it is now
-    const now = await api<Day>(`/api/v1/diary/${x.date}`).catch(() => null)
-    const note = now?.meals.find((m) => m.id === x.meal)?.note
-    if (now && note && note !== x.note) return setDone((q) => [{ ...x, note }, ...q.slice(1)])
-    next()
-    if (await putMealNote(x.date, x.meal, '', t)) toast(t('common.deleted'), false, { label: t('common.undo'), run: () => void putMealNote(x.date, x.meal, x.note, t) })
+    setRemoving(true)
+    try {
+      // changed meanwhile (another device or tab): ask again, about the note as it is now
+      const now = await api<Day>(`/api/v1/diary/${x.date}`).catch(() => null)
+      const note = now?.meals.find((m) => m.id === x.meal)?.note
+      if (now && note && note !== x.note) return setDone((q) => q.map((y) => (same(x)(y) ? { ...y, note } : y)))
+      drop(x)
+      if (await putMealNote(x.date, x.meal, '', t)) toast(t('common.deleted'), false, { label: t('common.undo'), run: () => void restoreMealNote(x.date, x.meal, x.note, t) })
+    } finally {
+      setRemoving(false)
+    }
   }
   return (
     <LoggingAtContext.Provider value={claim}>
     <MealNoteContext.Provider value={note}>
       {children}
-      <Sheet open={!!ask} onClose={next} title={ask?.name}>
+      <Sheet open={!!ask} onClose={() => ask && drop(ask)} title={ask?.name}>
         {/* the class moves the "Logged …" toast out of the way (globals.css) */}
         <p className="note-ask mb-2">{t('mealNote.logged')}</p>
         <p className="card muted whitespace-pre-line mb-3">{ask?.note}</p>
         <div className="flex gap-2">
-          <button className="btn flex-1" onClick={next}>{t('mealNote.keep')}</button>
-          <button className="btn danger flex-1" onClick={() => ask && void remove(ask)}><Icon name="trash" /> {t('common.delete')}</button>
+          <button className="btn flex-1" disabled={removing} onClick={() => ask && drop(ask)}>{t('mealNote.keep')}</button>
+          <button className="btn danger flex-1" disabled={removing} onClick={() => ask && void remove(ask)}><Icon name="trash" /> {t('common.delete')}</button>
         </div>
       </Sheet>
     </MealNoteContext.Provider>

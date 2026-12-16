@@ -19,8 +19,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <PullRefresh />
           <MealNoteFlow>
             <PageStack>{children}</PageStack>
+            {/* its Add sheets log food too */}
+            <TabBar />
           </MealNoteFlow>
-          <TabBar />
           <TourHost />
         </OnboardGate>
         <Toaster />
