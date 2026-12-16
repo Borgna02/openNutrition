@@ -375,7 +375,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
         </div>
       </div>
       {canCopy && gaps && (
-        <Link className="btn plain fs-copy" href={`/contribute?copy=${food.foodId}`}><Icon name="pencil" /> {t('food.copyGaps')}</Link>
+        <Link className="btn plain fs-copy" href={`/contribute?copy=${food.foodId}&date=${day}&meal=${mealSlot}`}><Icon name="pencil" /> {t('food.copyGaps')}</Link>
       )}
 
       {/* where it goes */}
@@ -421,10 +421,10 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
             )}
           </p>
           {food.source === 'user' && food.foodId && (food.createdBy === user.id || user.role === 'admin') && (
-            <Link className="btn plain mt-2" href={`/contribute?edit=${food.foodId}`}><Icon name="pencil" /> {t('contribute.edit')}</Link>
+            <Link className="btn plain mt-2" href={`/contribute?edit=${food.foodId}&date=${day}&meal=${mealSlot}`}><Icon name="pencil" /> {t('contribute.edit')}</Link>
           )}
           {canCopy && !gaps && (
-            <Link className="btn plain mt-2" href={`/contribute?copy=${food.foodId}`}><Icon name="pencil" /> {t('food.copyOwn')}</Link>
+            <Link className="btn plain mt-2" href={`/contribute?copy=${food.foodId}&date=${day}&meal=${mealSlot}`}><Icon name="pencil" /> {t('food.copyOwn')}</Link>
           )}
         </div>
       </details>

@@ -21,11 +21,22 @@ export async function putMealNote(date: string, meal: string, text: string, t: T
   }
 }
 
+/** Undo of a removed note: it comes back only where no newer one has been written since. */
+export async function restoreMealNote(date: string, meal: string, text: string, t: T) {
+  try {
+    const day = await api<{ meals: { id: string; note?: string | null }[] }>(`/api/v1/diary/${date}`)
+    if (day.meals.find((m) => m.id === meal)?.note) return
+  } catch (e) {
+    return toast(errorText(e, t), true)
+  }
+  await putMealNote(date, meal, text, t)
+}
+
 /** The note inside its meal's card: tap to change it, swipe it away once the foods are logged. */
 export function MealNoteRow({ date, meal, note, onEdit }: { date: string; meal: string; note: string; onEdit: () => void }) {
   const { t } = useApp()
   async function remove() {
-    if (await putMealNote(date, meal, '', t)) toast(t('common.deleted'), false, { label: t('common.undo'), run: () => void putMealNote(date, meal, note, t) })
+    if (await putMealNote(date, meal, '', t)) toast(t('common.deleted'), false, { label: t('common.undo'), run: () => void restoreMealNote(date, meal, note, t) })
   }
   return (
     <SwipeRow onDelete={() => void remove()} deleteLabel={t('common.delete')}>
@@ -47,6 +58,8 @@ export function MealNoteSheet({ date, meal, onClose }: { date: string; meal: { i
   // what has been typed; untouched, the field shows the saved note
   const [typed, setTyped] = useState<string | null>(null)
   const text = typed ?? note
+  // one save at a time, or an older one could land after a newer one
+  const [saving, setSaving] = useState(false)
   // which note the sheet is on now: a slow save must not close the next one
   const on = useRef('')
   const key = meal ? `${date} ${meal.id}` : ''
@@ -58,7 +71,11 @@ export function MealNoteSheet({ date, meal, onClose }: { date: string; meal: { i
     onClose()
   }
   async function save(value: string) {
-    if (meal && (await putMealNote(date, meal.id, value, t)) && on.current === key) close()
+    if (!meal || saving) return
+    setSaving(true)
+    const ok = await putMealNote(date, meal.id, value, t)
+    setSaving(false)
+    if (ok && on.current === key) close()
   }
   return (
     <Sheet open={!!meal} onClose={close} title={meal?.name ?? ''}>
@@ -67,14 +84,15 @@ export function MealNoteSheet({ date, meal, onClose }: { date: string; meal: { i
         rows={4}
         maxLength={1000}
         value={text}
+        readOnly={saving}
         onChange={(e) => setTyped(e.target.value)}
         placeholder={t('mealNote.hint')}
         aria-label={t('note.title')}
         autoFocus
       />
       <div className="flex gap-2">
-        {note && <button className="btn danger" onClick={() => void save('')}><Icon name="trash" /> {t('common.delete')}</button>}
-        <button className="btn primary flex-1" onClick={() => void save(text)} disabled={text.trim() === note}>{t('common.save')}</button>
+        {note && <button className="btn danger" disabled={saving} onClick={() => void save('')}><Icon name="trash" /> {t('common.delete')}</button>}
+        <button className="btn primary flex-1" onClick={() => void save(text)} disabled={saving || text.trim() === note}>{t('common.save')}</button>
       </div>
     </Sheet>
   )

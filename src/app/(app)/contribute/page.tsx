@@ -33,7 +33,8 @@ export default function ContributePage() {
   const params = useSearchParams()
   const date = params.get('date') ?? localISO()
   const meal = params.get('meal') ?? defaultMeal(user.settings.mealSlots)
-  useLoggingAt(date, meal)
+  // only a visit that names a meal says so: without one the meal being logged stays
+  useLoggingAt(params.get('meal') ? date : null, meal)
   const [name, setName] = useState(params.get('name') ?? '')
   const [brand, setBrand] = useState('')
   const [barcode, setBarcode] = useState(params.get('barcode') ?? '')

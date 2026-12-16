@@ -10,8 +10,9 @@ describe('what a call added to the diary', () => {
   it('says nothing when nothing was copied', () => {
     expect(loggedBy('POST', '/api/v1/diary/copy', { toDate: entry.date, toMeal: 'lunch' }, { entries: [] })).toEqual([])
   })
-  it('keeps no id for an entry still waiting offline', () => {
-    expect(loggedBy('POST', '/api/v1/diary/entries', {}, { entry: { ...entry, id: 'pending:x' } })).toEqual([{ date: entry.date, meal: 'lunch', id: undefined }])
+  it('keeps the queue id of an entry still waiting offline, so Undo can take it back', () => {
+    expect(loggedBy('POST', '/api/v1/diary/entries', {}, { entry: { ...entry, id: 'pending:x' } })).toEqual([{ date: entry.date, meal: 'lunch', id: 'pending:x' }])
+    expect(unloggedBy('DELETE', '/api/v1/diary/entries/pending%3Ax')).toBe('pending:x')
   })
   it('knows which entry was taken back', () => {
     expect(unloggedBy('DELETE', '/api/v1/diary/entries/e1')).toBe('e1')
