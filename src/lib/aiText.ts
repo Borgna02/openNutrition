@@ -9,7 +9,7 @@
 // CSV with a header row, because that is what models answer when asked for "structured".
 import type { NutrientMap } from './nutrients/registry'
 
-export type PasteCode = 'energy' | 'protein' | 'carbohydrate' | 'fat' | 'fibre' | 'sugars' | 'saturated_fat' | 'sodium'
+export type PasteCode = 'energy' | 'protein' | 'carbohydrate' | 'fat' | 'alcohol' | 'fibre' | 'sugars' | 'saturated_fat' | 'sodium'
 export interface PastedItem {
   name: string
   /** the weight the line gives, if any */
@@ -82,6 +82,28 @@ export function aiPrompt(language: string): string {
   ].join('\n')
 }
 
+/** What to ask any AI chat for one meal in a single answer (the quick entry's "estimate with AI"). */
+export function estimatePrompt(language: string, meal: string): string {
+  return [
+    'Estimate the nutrition of the meal below, for the whole portion eaten.',
+    'Reply with only this JSON object and nothing else. Numbers only, 0 where there is none:',
+    '{"name": "short name of the meal", "kcal": 0, "protein_g": 0, "carbs_g": 0, "fat_g": 0, "alcohol_g": 0}',
+    `Write the name in ${language}.`,
+    '',
+    `Meal: ${meal.trim()}`,
+  ].join('\n')
+}
+
+/** The answer to estimatePrompt as one entry: foods listed one by one are added up. */
+export function parseEstimate(text: string): PastedItem | null {
+  const items = parsePasted(text)
+  if (!items?.length) return null
+  const nutrients: PastedItem['nutrients'] = {}
+  for (const i of items) for (const [k, v] of Object.entries(i.nutrients) as [PasteCode, number][]) nutrients[k] = round1((nutrients[k] ?? 0) + v)
+  const names = items.map((i) => i.name).join(', ').slice(0, 120)
+  return { name: names, grams: null, nutrients }
+}
+
 // ------------------------------------------------------------------- in --
 
 const KEY: Record<string, PasteCode | 'kj' | 'name' | 'grams'> = {
@@ -91,6 +113,7 @@ const KEY: Record<string, PasteCode | 'kj' | 'name' | 'grams'> = {
   protein: 'protein', protein_g: 'protein', proteins: 'protein',
   carbs: 'carbohydrate', carb: 'carbohydrate', carbs_g: 'carbohydrate', carbohydrate: 'carbohydrate', carbohydrates: 'carbohydrate', carbohydrate_g: 'carbohydrate', carbohydrates_g: 'carbohydrate',
   fat: 'fat', fat_g: 'fat', fats: 'fat', total_fat: 'fat',
+  alcohol: 'alcohol', alcohol_g: 'alcohol', ethanol: 'alcohol', ethanol_g: 'alcohol',
   fibre: 'fibre', fiber: 'fibre', fibre_g: 'fibre', fiber_g: 'fibre',
   sugar: 'sugars', sugars: 'sugars', sugar_g: 'sugars', sugars_g: 'sugars',
   saturated_fat: 'saturated_fat', sat_fat: 'saturated_fat', saturated_fat_g: 'saturated_fat', saturates: 'saturated_fat',
@@ -107,7 +130,7 @@ const valueOf = (v: unknown): number | null => {
 function finish(name: string, grams: number | null, n: PastedItem['nutrients'], kj?: number | null): PastedItem | null {
   if (n.energy === undefined && kj) n.energy = Math.round(kj / 4.184)
   const macros = (['protein', 'carbohydrate', 'fat'] as const).filter((c) => n[c] !== undefined)
-  if (n.energy === undefined && macros.length >= 2) n.energy = Math.round((n.protein ?? 0) * 4 + (n.carbohydrate ?? 0) * 4 + (n.fat ?? 0) * 9)
+  if (n.energy === undefined && macros.length >= 2) n.energy = Math.round((n.protein ?? 0) * 4 + (n.carbohydrate ?? 0) * 4 + (n.fat ?? 0) * 9 + (n.alcohol ?? 0) * 7)
   if (n.energy === undefined) return null
   for (const k of Object.keys(n) as PasteCode[]) n[k] = round1(n[k]!)
   const clean = name.replace(/\s+/g, ' ').trim().slice(0, 120)
@@ -177,6 +200,7 @@ const LINE_PATTERNS: [PasteCode | 'kj', RegExp][] = [
   ['carbohydrate', new RegExp(String.raw`${NUM}\s*g?\s*(?:of\s+)?carb(?:ohydrate)?s?\b|\bcarb(?:ohydrate)?s?\s*[:=]?\s*${NUM}`, 'i')],
   ['saturated_fat', new RegExp(String.raw`${NUM}\s*g?\s*(?:of\s+)?sat(?:urated|\.)?\s*fats?\b|\bsat(?:urated|\.)?\s*fats?\s*[:=]?\s*${NUM}`, 'i')],
   ['fat', new RegExp(String.raw`${NUM}\s*g?\s*(?:of\s+)?(?<!sat(?:urated|\.)?\s{0,2})fats?\b|(?<!sat(?:urated|\.)?\s{0,2})\bfats?\s*[:=]?\s*${NUM}`, 'i')],
+  ['alcohol', new RegExp(String.raw`${NUM}\s*g?\s*(?:of\s+)?(?:alcohol|ethanol)\b|\b(?:alcohol|ethanol)\s*[:=]?\s*${NUM}`, 'i')],
   ['fibre', new RegExp(String.raw`${NUM}\s*g?\s*(?:of\s+)?fib(?:re|er)\b|\bfib(?:re|er)\s*[:=]?\s*${NUM}`, 'i')],
   ['sugars', new RegExp(String.raw`${NUM}\s*g?\s*(?:of\s+)?sugars?\b|\bsugars?\s*[:=]?\s*${NUM}`, 'i')],
   ['sodium', new RegExp(String.raw`${NUM}\s*mg\s*(?:of\s+)?sodium\b|\bsodium\s*[:=]?\s*${NUM}\s*mg`, 'i')],
