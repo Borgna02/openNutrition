@@ -40,6 +40,7 @@ export interface User {
     timezone?: string
     waterReminders?: { enabled: boolean; from: string; to: string; everyMin: number }
     supplementReminders?: boolean
+    alcoholGuideline?: 'uk' | 'ca' | 'it'
     weeklySummary?: boolean
     gettingStartedDone?: boolean
     logReminder?: { enabled: boolean; time: string }
