@@ -338,15 +338,13 @@ function AlcoholCard() {
   const { t, fmt, user } = useApp()
   const [range, setRange] = useState<(typeof ALCOHOL_RANGES)[number]>('30')
   const to = localISO()
-  const h = useApi<History>(`/api/v1/analytics/history?from=${addDays(to, -(Number(range) - 1))}&to=${to}`)
+  // the last 7, 30, 90 or 365 days that are over: today is not, and a "30" that counts it would show 29
+  const h = useApi<History>(`/api/v1/analytics/history?from=${addDays(to, -Number(range))}&to=${addDays(to, -1)}`)
   const locale = intlLocale(user.locale)
   const monthName = (m: number) => new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, m, 15)))
   const short = (d: string) => fmt.date(d, { weekday: 'short', day: 'numeric', month: 'short' })
-  // today is not over yet (as on the other charts), unless it is all there is
-  const before = (h.data?.days ?? []).filter((d) => d.date < to)
-  const past = before.some((d) => d.logged) ? before : (h.data?.days ?? [])
   // a day with food logged and none of it alcoholic is a day of zero
-  const days = past.filter((d) => d.logged).map((d) => ({ date: d.date, g: d.food.alcohol ?? 0 }))
+  const days = (h.data?.days ?? []).filter((d) => d.logged).map((d) => ({ date: d.date, g: d.food.alcohol ?? 0 }))
   const points: ChartPoint[] = days.map((d) => ({ t: ms(d.date), y: d.g, d: d.date }))
   const total = days.reduce((a, d) => a + d.g, 0)
   const week = days.length ? (total / days.length) * 7 : null
