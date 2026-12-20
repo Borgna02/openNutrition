@@ -27,8 +27,7 @@ import type { NutrientCode, NutrientMap } from '@/lib/nutrients/registry'
 import type { MessageKey } from '@/i18n'
 import { intlLocale } from '@/i18n/locales'
 import { STATS_RANGED, statsVisible, type StatsCard } from '@/lib/statsLayout'
-import { GUIDELINES, alcoholNotices, dailyLimit, defaultGuideline, type AlcoholNotice, type GuidelineId, type Sex } from '@/lib/alcoholGuidelines'
-import { usePatchMe } from '../settings/usePatchMe'
+import { alcoholNotices, dailyLimit, defaultGuideline, type AlcoholNotice, type Sex } from '@/lib/alcoholGuidelines'
 
 interface DayRow {
   date: string
@@ -352,7 +351,6 @@ function AlcoholCard() {
   const week = days.length ? (total / days.length) * 7 : null
   const free = days.filter((d) => d.g <= 0).length
   // what the public guidelines say about it (references on the "How your numbers are calculated" page)
-  const patch = usePatchMe()
   const guideline = defaultGuideline(user.locale, user.settings.alcoholGuideline)
   const p = user.settings.profile
   const sex: Sex = (p ? (p.sex === 'other' && p.calcAs ? p.calcAs : p.sex) : 'female') === 'male' ? 'male' : 'female'
@@ -377,9 +375,6 @@ function AlcoholCard() {
         <div className="tile"><div className="l"><Icon name="calendar" />{t('alcohol.free')}</div><div className="v">{free}<small> / {days.length}</small></div></div>
       </div>
       <LineChart points={points} h={140} color="var(--purple)" unit="g" goal={dailyLimit(guideline, sex)} formatValue={(v) => fmt.num(v, 0)} label={t('nutrient.alcohol')} formatDate={short} monthName={monthName} empty={t('insights.noData')} />
-      <div className="seg-range mt-3">
-        <Segmented<GuidelineId> value={guideline} onChange={(g) => void patch({ settings: { alcoholGuideline: g } })} label={t('alcohol.guideline')} options={GUIDELINES.map((g) => ({ value: g, label: t(`alcohol.g.${g}` as MessageKey) }))} />
-      </div>
       {notices.map((n, i) => {
         const level = noticeLevel(n)
         return (
@@ -389,7 +384,7 @@ function AlcoholCard() {
           </p>
         )
       })}
-      <p className="small muted mt-2">{t('alcohol.who')} <Link href="/how#alcohol" className="text-acc-ink">{t('alcohol.sources')}</Link></p>
+      <p className="small muted mt-2">{t('alcohol.guideline')}: {t(`alcohol.g.${guideline}` as MessageKey)} · <Link href="/how#alcohol" className="text-acc-ink">{t('alcohol.sources')} ›</Link></p>
       <p className="small muted mt-1">{t('alcohol.note')}</p>
     </section>
   )

@@ -1765,7 +1765,6 @@ const zhHant: Record<MessageKey, string> = {
   'alcohol.day.warn': '超過義大利每日 {limit} g 限值的天數:{n}。',
   'alcohol.day.ok': '沒有哪一天超過義大利每日 {limit} g 的限值。',
   'alcohol.episode': '達到或超過 60 g 的天數(世衛組織定義的大量一次性飲酒):{n}。',
-  'alcohol.who': '世衛組織:任何飲酒量對健康都不安全。',
   'alcohol.sources': '限值與來源',
   'how.src.alcohol': '酒精限值',
   'how.alcohol.title': '酒精限值',

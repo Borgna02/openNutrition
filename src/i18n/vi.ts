@@ -1613,7 +1613,6 @@ const vi: Record<MessageKey, string> = {
   'alcohol.day.warn': 'Số ngày vượt giới hạn hằng ngày của Ý là {limit} g: {n}.',
   'alcohol.day.ok': 'Không có ngày nào vượt giới hạn hằng ngày của Ý là {limit} g.',
   'alcohol.episode': 'Số ngày uống từ 60 g trở lên, tức uống nhiều theo đợt theo định nghĩa của WHO: {n}.',
-  'alcohol.who': 'WHO: không có mức uống rượu bia nào là an toàn cho sức khỏe.',
   'alcohol.sources': 'Giới hạn và nguồn',
   'how.src.alcohol': 'Giới hạn rượu bia',
   'how.alcohol.title': 'Giới hạn rượu bia',

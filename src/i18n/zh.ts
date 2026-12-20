@@ -1660,7 +1660,6 @@ const zh: Record<MessageKey, string> = {
   'alcohol.day.warn': '超过意大利每日 {limit} g 限值的天数:{n}。',
   'alcohol.day.ok': '没有哪一天超过意大利每日 {limit} g 的限值。',
   'alcohol.episode': '达到或超过 60 g 的天数(世卫组织定义的大量一次性饮酒):{n}。',
-  'alcohol.who': '世卫组织:任何饮酒量对健康都不安全。',
   'alcohol.sources': '限值与来源',
   'how.src.alcohol': '酒精限值',
   'how.alcohol.title': '酒精限值',

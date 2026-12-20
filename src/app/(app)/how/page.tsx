@@ -2,9 +2,11 @@
 // "How your numbers are calculated": every formula the app uses, filled in with this person's own
 // values, and where each one comes from. Nothing here is a setting; it explains the settings.
 import { useApp } from '@/components/AppProvider'
-import { Header, Row, Section } from '@/components/ui'
+import { Header, Row, Section, Segmented } from '@/components/ui'
 import { useApi } from '@/lib/client/api'
 import { localISO } from '@/lib/client/format'
+import { GUIDELINES, defaultGuideline, type GuidelineId } from '@/lib/alcoholGuidelines'
+import { usePatchMe } from '../settings/usePatchMe'
 import { activityFactor, proteinPerKg, suggestTargets } from '@/lib/targets'
 import type { Targets } from '@/lib/client/types'
 import type { MessageKey } from '@/i18n'
@@ -37,6 +39,8 @@ const SOURCES: { what: 'rest' | 'kcalPerKg' | 'pace' | 'protein' | 'perMeal' | '
 
 export default function HowPage() {
   const { t, fmt, user } = useApp()
+  const patch = usePatchMe()
+  const guideline = defaultGuideline(user.locale, user.settings.alcoholGuideline)
   const today = localISO()
   const ci = useApi<CheckIn>(`/api/v1/checkin?date=${today}`)
   const tg = useApi<{ current: Targets | null; base?: Targets | null }>('/api/v1/me/targets')
@@ -137,6 +141,10 @@ export default function HowPage() {
 
       <div id="alcohol">
         <Section title={t('how.alcohol.title')} footer={t('how.alcohol.text')}>
+          <div className="lrow !block">
+            <p className="small dim mb-2">{t('alcohol.guideline')}</p>
+            <Segmented<GuidelineId> value={guideline} onChange={(g) => void patch({ settings: { alcoholGuideline: g } })} label={t('alcohol.guideline')} options={GUIDELINES.map((g) => ({ value: g, label: t(`alcohol.g.${g}` as MessageKey) }))} />
+          </div>
           {(['uk', 'ca', 'it', 'who'] as const).map((g) => (
             <div key={g} className="lrow !block"><p className="how-f">{t(`how.alcohol.${g}` as MessageKey)}</p></div>
           ))}
