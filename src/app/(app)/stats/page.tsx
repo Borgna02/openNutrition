@@ -277,7 +277,7 @@ export default function StatsPage() {
               />
             </section>
           ),
-          alcohol: ranged && <AlcoholCard />,
+          alcohol: ranged && <AlcoholCard past={data.days} short={short} monthName={monthName} />,
           micros: ranged && (
             <section className="card" aria-labelledby="mic-h">
               <h2 id="mic-h" className="h-ic"><Icon name="leaf" />{t('insights.micros')}</h2>
@@ -332,20 +332,11 @@ export default function StatsPage() {
   )
 }
 
-const ALCOHOL_RANGES = ['7', '30', '90', '365'] as const
-
-/** Alcohol over time, with a period of its own (the other cards follow the one at the top). */
-function AlcoholCard() {
+/** Alcohol over the period at the top, its days as the top counts them (30 for a month, so 1M shows /30). */
+function AlcoholCard({ past, short, monthName }: { past: DayRow[]; short: (d: string) => string; monthName: (m: number) => string }) {
   const { t, fmt, user } = useApp()
-  const [range, setRange] = useState<(typeof ALCOHOL_RANGES)[number]>('30')
-  const to = localISO()
-  // the last 7, 30, 90 or 365 days that are over: today is not, and a "30" that counts it would show 29
-  const h = useApi<History>(`/api/v1/analytics/history?from=${addDays(to, -Number(range))}&to=${addDays(to, -1)}`)
-  const locale = intlLocale(user.locale)
-  const monthName = (m: number) => new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, m, 15)))
-  const short = (d: string) => fmt.date(d, { weekday: 'short', day: 'numeric', month: 'short' })
   // a day with food logged and none of it alcoholic is a day of zero
-  const days = (h.data?.days ?? []).filter((d) => d.logged).map((d) => ({ date: d.date, g: d.food.alcohol ?? 0 }))
+  const days = past.filter((d) => d.logged).map((d) => ({ date: d.date, g: d.food.alcohol ?? 0 }))
   const points: ChartPoint[] = days.map((d) => ({ t: ms(d.date), y: d.g, d: d.date }))
   const total = days.reduce((a, d) => a + d.g, 0)
   const week = days.length ? (total / days.length) * 7 : null
@@ -365,9 +356,6 @@ function AlcoholCard() {
   return (
     <section className="card" aria-labelledby="alc-h">
       <h2 id="alc-h" className="h-ic"><Icon name="wine" />{t('nutrient.alcohol')}</h2>
-      <div className="seg-range">
-        <Segmented value={range} onChange={setRange} label={t('insights.period')} options={ALCOHOL_RANGES.map((r) => ({ value: r, label: t(`insights.range.${r}` as MessageKey) }))} />
-      </div>
       <div className="tiles mb-2.5">
         <div className="tile"><div className="l"><Icon name="chart" />{t('alcohol.total')}</div><div className="v">{fmt.num(total, 0)}<small> g</small></div></div>
         <div className="tile"><div className="l"><Icon name="chartLine" />{t('alcohol.week')}</div><div className="v">{week !== null ? fmt.num(week, 0) : '–'}<small> g</small></div></div>
