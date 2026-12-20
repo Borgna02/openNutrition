@@ -131,6 +131,12 @@ export default function StatsPage() {
     const v = drinkMetric === 'water' ? (d.water || undefined) : d.food[drinkMetric]
     return v === undefined ? [] : [{ t: ms(d.date), y: drinkMetric === 'water' ? v / 1000 : v, d: d.date }]
   })
+  // alcohol: a day with food logged and none of it alcoholic is a day of zero
+  const alcoholDays = logged.map((d) => ({ date: d.date, g: d.food.alcohol ?? 0 }))
+  const alcoholPts: ChartPoint[] = alcoholDays.map((d) => ({ t: ms(d.date), y: d.g, d: d.date }))
+  const alcoholTotal = alcoholDays.reduce((a, d) => a + d.g, 0)
+  const alcoholWeek = alcoholDays.length ? (alcoholTotal / alcoholDays.length) * 7 : null
+  const alcoholFree = alcoholDays.filter((d) => d.g <= 0).length
   const suppSel = data?.supplements[supp]
   const suppPts: ChartPoint[] = suppSel ? Object.entries(suppSel.byDate).sort().map(([d, v]) => ({ t: ms(d), y: v, d })) : []
   const heatDays: HeatDay[] = (year.data?.days ?? []).map((d) => ({ date: d.date, value: d.values[heatMetric], goal: d.targets[heatMetric], logged: d.logged }))
@@ -274,6 +280,19 @@ export default function StatsPage() {
                 formatValue={(v) => fmt.num(v, drinkMetric === 'water' ? 1 : 0)}
                 label={t(`nutrient.${drinkMetric}` as MessageKey)}
               />
+            </section>
+          ),
+          alcohol: ranged && logged.length > 0 && (
+            <section className="card" aria-labelledby="alc-h">
+              <h2 id="alc-h" className="h-ic"><Icon name="wine" />{t('nutrient.alcohol')}</h2>
+              <div className="tiles mb-2.5">
+                <div className="tile"><div className="l"><Icon name="chart" />{t('alcohol.total')}</div><div className="v">{fmt.num(alcoholTotal, 0)}<small> g</small></div></div>
+                <div className="tile"><div className="l"><Icon name="chartLine" />{t('alcohol.week')}</div><div className="v">{alcoholWeek !== null ? fmt.num(alcoholWeek, 0) : '–'}<small> g</small></div></div>
+                <div className="tile"><div className="l"><Icon name="wine" />{t('alcohol.drinksWeek')}</div><div className="v">{alcoholWeek !== null ? fmt.num(alcoholWeek / 10, 1) : '–'}</div></div>
+                <div className="tile"><div className="l"><Icon name="calendar" />{t('alcohol.free')}</div><div className="v">{alcoholFree}<small> / {alcoholDays.length}</small></div></div>
+              </div>
+              <LineChart {...chart} points={alcoholPts} h={140} color="var(--purple)" unit="g" formatValue={(v) => fmt.num(v, 0)} label={t('nutrient.alcohol')} />
+              <p className="small muted mt-2">{t('alcohol.note')}</p>
             </section>
           ),
           micros: ranged && (

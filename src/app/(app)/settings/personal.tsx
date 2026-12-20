@@ -341,6 +341,7 @@ const STATS_NAME: Record<StatsCard, MessageKey> = {
   macros: 'insights.macros',
   averages: 'insights.weekly',
   drinks: 'drinks.title',
+  alcohol: 'nutrient.alcohol',
   micros: 'insights.micros',
   supplements: 'insights.supplements',
   patterns: 'pattern.title',
