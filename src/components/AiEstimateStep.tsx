@@ -37,6 +37,7 @@ export function AiEstimateStep({ onBack, onUse, onLog, initialMeal = '', busy = 
           <div className="small muted num">
             {[n.energy !== undefined && fmt.energy(n.energy), n.protein !== undefined && `${fmt.num(n.protein, 0)} g ${t('nutrient.protein')}`, n.carbohydrate !== undefined && `${fmt.num(n.carbohydrate, 0)} g ${t('nutrient.carbohydrate')}`, n.fat !== undefined && `${fmt.num(n.fat, 0)} g ${t('nutrient.fat')}`, n.alcohol && `${fmt.num(n.alcohol, 0)} g ${t('nutrient.alcohol')}`].filter(Boolean).join(' · ')}
           </div>
+          {parsed.skipped > 0 && <p className="small text-amber-500 mt-1" role="alert">{t('estimate.incomplete', { n: parsed.skipped })}</p>}
         </div>
       )}
       <div className="sheet-foot">

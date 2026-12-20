@@ -231,6 +231,7 @@ const zh: Record<MessageKey, string> = {
   'estimate.answer': 'AI 的回答',
   'estimate.pastePlaceholder': '在此粘贴回答',
   'estimate.unreadable': '无法读取该回答。请让 AI 只按提示词中的格式回复。',
+  'estimate.incomplete': '有些行({n})无法读取,已被略过:总数可能偏低。',
   'estimate.use': '使用这些数值',
   'estimate.button': '用 AI 估算',
   'estimate.edit': '编辑数值',

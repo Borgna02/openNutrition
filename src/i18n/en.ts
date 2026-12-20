@@ -229,6 +229,7 @@ const en = {
   'estimate.answer': 'AI answer',
   'estimate.pastePlaceholder': 'Paste the answer here',
   'estimate.unreadable': 'Could not read that answer. Ask the AI to reply only with the format from the prompt.',
+  'estimate.incomplete': 'Some rows ({n}) could not be read and are left out: the total may be too low.',
   'estimate.use': 'Use these values',
   'estimate.button': 'Estimate with AI',
   'estimate.edit': 'Edit values',

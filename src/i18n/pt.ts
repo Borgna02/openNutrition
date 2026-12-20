@@ -230,6 +230,7 @@ const pt: Record<MessageKey, string> = {
   'estimate.answer': 'Resposta da IA',
   'estimate.pastePlaceholder': 'Cola aqui a resposta',
   'estimate.unreadable': 'Não foi possível ler a resposta. Pede à IA que responda apenas no formato do prompt.',
+  'estimate.incomplete': 'Algumas linhas ({n}) não foram lidas e ficaram de fora: o total pode estar baixo.',
   'estimate.use': 'Usar estes valores',
   'estimate.button': 'Estimar com IA',
   'estimate.edit': 'Editar valores',

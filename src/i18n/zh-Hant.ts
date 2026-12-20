@@ -224,6 +224,7 @@ const zhHant: Record<MessageKey, string> = {
   'estimate.answer': 'AI 的回答',
   'estimate.pastePlaceholder': '在此貼上回答',
   'estimate.unreadable': '無法讀取該回答。請讓 AI 只按提示詞中的格式回覆。',
+  'estimate.incomplete': '有些行({n})無法讀取,已被略過:總數可能偏低。',
   'estimate.use': '使用這些數值',
   'estimate.button': '用 AI 估算',
   'estimate.edit': '編輯數值',

@@ -230,6 +230,7 @@ const de: Record<MessageKey, string> = {
   'estimate.answer': 'Antwort der KI',
   'estimate.pastePlaceholder': 'Antwort hier einfügen',
   'estimate.unreadable': 'Die Antwort konnte nicht gelesen werden. Bitte die KI, nur im Format des Prompts zu antworten.',
+  'estimate.incomplete': 'Einige Zeilen ({n}) konnten nicht gelesen werden und fehlen: die Summe könnte zu niedrig sein.',
   'estimate.use': 'Diese Werte verwenden',
   'estimate.button': 'Mit KI schätzen',
   'estimate.edit': 'Werte bearbeiten',

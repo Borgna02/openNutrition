@@ -231,6 +231,7 @@ const vi: Record<MessageKey, string> = {
   'estimate.answer': 'Câu trả lời của AI',
   'estimate.pastePlaceholder': 'Dán câu trả lời vào đây',
   'estimate.unreadable': 'Không đọc được câu trả lời. Hãy yêu cầu AI chỉ trả lời đúng định dạng trong prompt.',
+  'estimate.incomplete': 'Một số dòng ({n}) không đọc được và bị bỏ qua: tổng có thể thấp hơn thực tế.',
   'estimate.use': 'Dùng các giá trị này',
   'estimate.button': 'Ước tính bằng AI',
   'estimate.edit': 'Sửa giá trị',
