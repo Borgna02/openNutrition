@@ -73,7 +73,7 @@ export default function StatsPage() {
   const rings = userRings(user)
   const [heatMetric, setHeatMetric] = useState<RingMetric>(rings[0]?.metric ?? 'energy')
   const [micro, setMicro] = useState<NutrientCode>('fibre')
-  const [drinkMetric, setDrinkMetric] = useState<'water' | 'alcohol' | 'caffeine'>('water')
+  const [drinkMetric, setDrinkMetric] = useState<'water' | 'caffeine'>('water')
   const [supp, setSupp] = useState(0)
   // switching the period from far down the page keeps the cards of the last one until the new answer
   // is in, so the page does not collapse to a skeleton under the finger and jump back to the top
@@ -131,12 +131,6 @@ export default function StatsPage() {
     const v = drinkMetric === 'water' ? (d.water || undefined) : d.food[drinkMetric]
     return v === undefined ? [] : [{ t: ms(d.date), y: drinkMetric === 'water' ? v / 1000 : v, d: d.date }]
   })
-  // alcohol: a day with food logged and none of it alcoholic is a day of zero
-  const alcoholDays = logged.map((d) => ({ date: d.date, g: d.food.alcohol ?? 0 }))
-  const alcoholPts: ChartPoint[] = alcoholDays.map((d) => ({ t: ms(d.date), y: d.g, d: d.date }))
-  const alcoholTotal = alcoholDays.reduce((a, d) => a + d.g, 0)
-  const alcoholWeek = alcoholDays.length ? (alcoholTotal / alcoholDays.length) * 7 : null
-  const alcoholFree = alcoholDays.filter((d) => d.g <= 0).length
   const suppSel = data?.supplements[supp]
   const suppPts: ChartPoint[] = suppSel ? Object.entries(suppSel.byDate).sort().map(([d, v]) => ({ t: ms(d), y: v, d })) : []
   const heatDays: HeatDay[] = (year.data?.days ?? []).map((d) => ({ date: d.date, value: d.values[heatMetric], goal: d.targets[heatMetric], logged: d.logged }))
@@ -268,33 +262,21 @@ export default function StatsPage() {
             <section className="card" aria-labelledby="drk-h">
               <h2 id="drk-h" className="h-ic"><Icon name="glass" />{t('drinks.title')}</h2>
               <div className="seg-range">
-                <Segmented value={drinkMetric} onChange={setDrinkMetric} options={(['water', 'alcohol', 'caffeine'] as const).map((m) => ({ value: m, label: <span className="text-[0.8125rem]">{t(`nutrient.${m}` as MessageKey)}</span> }))} />
+                <Segmented value={drinkMetric} onChange={setDrinkMetric} options={(['water', 'caffeine'] as const).map((m) => ({ value: m, label: <span className="text-[0.8125rem]">{t(`nutrient.${m}` as MessageKey)}</span> }))} />
               </div>
               <LineChart
                 {...chart}
                 points={drinkPts}
                 h={140}
-                color={drinkMetric === 'water' ? 'var(--rc-sky)' : drinkMetric === 'alcohol' ? 'var(--purple)' : '#a2785c'}
-                unit={drinkMetric === 'water' ? 'l' : drinkMetric === 'alcohol' ? 'g' : 'mg'}
+                color={drinkMetric === 'water' ? 'var(--rc-sky)' : '#a2785c'}
+                unit={drinkMetric === 'water' ? 'l' : 'mg'}
                 goal={drinkMetric === 'water' && lastTargets?.water ? lastTargets.water / 1000 : null}
                 formatValue={(v) => fmt.num(v, drinkMetric === 'water' ? 1 : 0)}
                 label={t(`nutrient.${drinkMetric}` as MessageKey)}
               />
             </section>
           ),
-          alcohol: ranged && logged.length > 0 && (
-            <section className="card" aria-labelledby="alc-h">
-              <h2 id="alc-h" className="h-ic"><Icon name="wine" />{t('nutrient.alcohol')}</h2>
-              <div className="tiles mb-2.5">
-                <div className="tile"><div className="l"><Icon name="chart" />{t('alcohol.total')}</div><div className="v">{fmt.num(alcoholTotal, 0)}<small> g</small></div></div>
-                <div className="tile"><div className="l"><Icon name="chartLine" />{t('alcohol.week')}</div><div className="v">{alcoholWeek !== null ? fmt.num(alcoholWeek, 0) : '–'}<small> g</small></div></div>
-                <div className="tile"><div className="l"><Icon name="wine" />{t('alcohol.drinksWeek')}</div><div className="v">{alcoholWeek !== null ? fmt.num(alcoholWeek / 10, 1) : '–'}</div></div>
-                <div className="tile"><div className="l"><Icon name="calendar" />{t('alcohol.free')}</div><div className="v">{alcoholFree}<small> / {alcoholDays.length}</small></div></div>
-              </div>
-              <LineChart {...chart} points={alcoholPts} h={140} color="var(--purple)" unit="g" formatValue={(v) => fmt.num(v, 0)} label={t('nutrient.alcohol')} />
-              <p className="small muted mt-2">{t('alcohol.note')}</p>
-            </section>
-          ),
+          alcohol: ranged && <AlcoholCard />,
           micros: ranged && (
             <section className="card" aria-labelledby="mic-h">
               <h2 id="mic-h" className="h-ic"><Icon name="leaf" />{t('insights.micros')}</h2>
@@ -346,6 +328,44 @@ export default function StatsPage() {
         )
       })()}
     </>
+  )
+}
+
+const ALCOHOL_RANGES = ['7', '30', '90', '365'] as const
+
+/** Alcohol over time, with a period of its own (the other cards follow the one at the top). */
+function AlcoholCard() {
+  const { t, fmt, user } = useApp()
+  const [range, setRange] = useState<(typeof ALCOHOL_RANGES)[number]>('30')
+  const to = localISO()
+  const h = useApi<History>(`/api/v1/analytics/history?from=${addDays(to, -(Number(range) - 1))}&to=${to}`)
+  const locale = intlLocale(user.locale)
+  const monthName = (m: number) => new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, m, 15)))
+  const short = (d: string) => fmt.date(d, { weekday: 'short', day: 'numeric', month: 'short' })
+  // today is not over yet (as on the other charts), unless it is all there is
+  const before = (h.data?.days ?? []).filter((d) => d.date < to)
+  const past = before.some((d) => d.logged) ? before : (h.data?.days ?? [])
+  // a day with food logged and none of it alcoholic is a day of zero
+  const days = past.filter((d) => d.logged).map((d) => ({ date: d.date, g: d.food.alcohol ?? 0 }))
+  const points: ChartPoint[] = days.map((d) => ({ t: ms(d.date), y: d.g, d: d.date }))
+  const total = days.reduce((a, d) => a + d.g, 0)
+  const week = days.length ? (total / days.length) * 7 : null
+  const free = days.filter((d) => d.g <= 0).length
+  return (
+    <section className="card" aria-labelledby="alc-h">
+      <h2 id="alc-h" className="h-ic"><Icon name="wine" />{t('nutrient.alcohol')}</h2>
+      <div className="seg-range">
+        <Segmented value={range} onChange={setRange} label={t('insights.period')} options={ALCOHOL_RANGES.map((r) => ({ value: r, label: t(`insights.range.${r}` as MessageKey) }))} />
+      </div>
+      <div className="tiles mb-2.5">
+        <div className="tile"><div className="l"><Icon name="chart" />{t('alcohol.total')}</div><div className="v">{fmt.num(total, 0)}<small> g</small></div></div>
+        <div className="tile"><div className="l"><Icon name="chartLine" />{t('alcohol.week')}</div><div className="v">{week !== null ? fmt.num(week, 0) : '–'}<small> g</small></div></div>
+        <div className="tile"><div className="l"><Icon name="wine" />{t('alcohol.drinksWeek')}</div><div className="v">{week !== null ? fmt.num(week / 10, 1) : '–'}</div></div>
+        <div className="tile"><div className="l"><Icon name="calendar" />{t('alcohol.free')}</div><div className="v">{free}<small> / {days.length}</small></div></div>
+      </div>
+      <LineChart points={points} h={140} color="var(--purple)" unit="g" formatValue={(v) => fmt.num(v, 0)} label={t('nutrient.alcohol')} formatDate={short} monthName={monthName} empty={t('insights.noData')} />
+      <p className="small muted mt-2">{t('alcohol.note')}</p>
+    </section>
   )
 }
 
