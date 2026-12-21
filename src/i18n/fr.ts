@@ -1654,6 +1654,7 @@ const fr: Record<MessageKey, string> = {
   'alcohol.day.warn': 'Jours au-dessus de la limite quotidienne italienne de {limit} g : {n}.',
   'alcohol.day.ok': 'Aucun jour au-dessus de la limite quotidienne italienne de {limit} g.',
   'alcohol.episode': "Jours avec 60 g ou plus, alcoolisation ponctuelle importante selon l'OMS : {n}.",
+  'alcohol.whoLine': 'OMS excès {v} g',
   'alcohol.sources': 'Limites et sources',
   'how.src.alcohol': "Limites d'alcool",
   'how.alcohol.title': "Limites d'alcool",

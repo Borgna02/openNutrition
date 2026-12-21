@@ -1654,6 +1654,7 @@ const de: Record<MessageKey, string> = {
   'alcohol.day.warn': 'Tage über dem italienischen Tagesgrenzwert von {limit} g: {n}.',
   'alcohol.day.ok': 'Kein Tag über dem italienischen Tagesgrenzwert von {limit} g.',
   'alcohol.episode': 'Tage mit 60 g oder mehr, Rauschtrinken nach WHO-Definition: {n}.',
+  'alcohol.whoLine': 'WHO Rauschtrinken {v} g',
   'alcohol.sources': 'Grenzwerte und Quellen',
   'how.src.alcohol': 'Alkohol-Grenzwerte',
   'how.alcohol.title': 'Alkohol-Grenzwerte',
