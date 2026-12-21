@@ -21,6 +21,12 @@ export const EPISODE_G = 60
 
 export type Sex = 'male' | 'female'
 
+/** The limits that differ by sex follow the profile ("other" counts as the one picked for the formulas); unknown takes the lower one. */
+export function guidelineSex(p?: { sex: 'male' | 'female' | 'other'; calcAs?: 'male' | 'female' } | null): Sex {
+  const s = p ? (p.sex === 'other' ? p.calcAs : p.sex) : undefined
+  return s === 'male' ? 'male' : 'female'
+}
+
 /** UK for everyone but Italians; a stored choice wins */
 export function defaultGuideline(locale: string, stored?: string | null): GuidelineId {
   if (stored && (GUIDELINES as readonly string[]).includes(stored)) return stored as GuidelineId

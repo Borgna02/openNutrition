@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alcoholNotices, canadaZone, dailyLimit, defaultGuideline } from '@/lib/alcoholGuidelines'
+import { alcoholNotices, canadaZone, dailyLimit, defaultGuideline, guidelineSex } from '@/lib/alcoholGuidelines'
 
 describe('alcohol guidelines', () => {
   it('picks Italy for Italian and the UK otherwise, a stored choice wins', () => {
@@ -25,6 +25,12 @@ describe('alcohol guidelines', () => {
     expect(alcoholNotices('it', 'female', 0, [0, 12])).toEqual([{ kind: 'day', ok: true, limit: 12, n: 0 }])
     expect(dailyLimit('it', 'male')).toBe(24)
     expect(dailyLimit('uk', 'male')).toBeNull()
+  })
+  it('takes the sex from the profile, the lower limit when unknown', () => {
+    expect(guidelineSex({ sex: 'male' })).toBe('male')
+    expect(guidelineSex({ sex: 'other', calcAs: 'male' })).toBe('male')
+    expect(guidelineSex({ sex: 'other' })).toBe('female')
+    expect(guidelineSex(null)).toBe('female')
   })
   it('warns about days of 60 g or more with any guideline', () => {
     expect(alcoholNotices('ca', 'male', 10, [59, 60, 90]).at(-1)).toEqual({ kind: 'episode', n: 2 })

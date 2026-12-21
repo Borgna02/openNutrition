@@ -27,7 +27,7 @@ import type { NutrientCode, NutrientMap } from '@/lib/nutrients/registry'
 import type { MessageKey } from '@/i18n'
 import { intlLocale } from '@/i18n/locales'
 import { STATS_RANGED, statsVisible, type StatsCard } from '@/lib/statsLayout'
-import { EPISODE_G, alcoholNotices, dailyLimit, defaultGuideline, type AlcoholNotice, type Sex } from '@/lib/alcoholGuidelines'
+import { EPISODE_G, alcoholNotices, dailyLimit, defaultGuideline, guidelineSex, type AlcoholNotice } from '@/lib/alcoholGuidelines'
 
 interface DayRow {
   date: string
@@ -277,7 +277,7 @@ export default function StatsPage() {
               />
             </section>
           ),
-          alcohol: ranged && <AlcoholCard past={data.days} short={short} monthName={monthName} />,
+          alcohol: ranged && <AlcoholCard days={data.days} short={short} monthName={monthName} />,
           micros: ranged && (
             <section className="card" aria-labelledby="mic-h">
               <h2 id="mic-h" className="h-ic"><Icon name="leaf" />{t('insights.micros')}</h2>
@@ -333,18 +333,17 @@ export default function StatsPage() {
 }
 
 /** Alcohol over the period at the top, its days as the top counts them (30 for a month, so 1M shows /30). */
-function AlcoholCard({ past, short, monthName }: { past: DayRow[]; short: (d: string) => string; monthName: (m: number) => string }) {
+function AlcoholCard({ days: rangeDays, short, monthName }: { days: DayRow[]; short: (d: string) => string; monthName: (m: number) => string }) {
   const { t, fmt, user } = useApp()
   // a day with food logged and none of it alcoholic is a day of zero
-  const days = past.filter((d) => d.logged).map((d) => ({ date: d.date, g: d.food.alcohol ?? 0 }))
+  const days = rangeDays.filter((d) => d.logged).map((d) => ({ date: d.date, g: d.food.alcohol ?? 0 }))
   const points: ChartPoint[] = days.map((d) => ({ t: ms(d.date), y: d.g, d: d.date }))
   const total = days.reduce((a, d) => a + d.g, 0)
   const week = days.length ? (total / days.length) * 7 : null
   const free = days.filter((d) => d.g <= 0).length
   // what the public guidelines say about it (references on the "How your numbers are calculated" page)
   const guideline = defaultGuideline(user.locale, user.settings.alcoholGuideline)
-  const p = user.settings.profile
-  const sex: Sex = (p ? (p.sex === 'other' && p.calcAs ? p.calcAs : p.sex) : 'female') === 'male' ? 'male' : 'female'
+  const sex = guidelineSex(user.settings.profile)
   const notices = alcoholNotices(guideline, sex, week, days.map((d) => d.g))
   const noticeText = (n: AlcoholNotice) =>
     n.kind === 'week' ? t(n.ok ? 'alcohol.week.ok' : 'alcohol.week.warn', { v: fmt.num(week ?? 0, 0), limit: fmt.num(n.limit, 0) })
