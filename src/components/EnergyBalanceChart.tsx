@@ -137,7 +137,7 @@ export function EnergyBalanceChart({
             return (
               <g key={c.d} opacity={op}>
                 {b > 0 && <rect x={cx(i) - bw / 2} y={Y(b)} width={bw} height={Y(0) - Y(b)} fill="var(--burn-basal)" rx={bw > 4 ? 2 : 0} />}
-                {a > 0 && <rect x={cx(i) - bw / 2} y={Y(b + a)} width={bw} height={Y(b) - Y(b + a) - (b > 0 ? 1 : 0)} fill="var(--orange)" rx={bw > 4 ? 2 : 0} />}
+                {a > 0 && <rect x={cx(i) - bw / 2} y={Y(b + a)} width={bw} height={Math.max(0.5, Y(b) - Y(b + a) - (b > 0 ? 1 : 0))} fill="var(--orange)" rx={bw > 4 ? 2 : 0} />}
               </g>
             )
           })}

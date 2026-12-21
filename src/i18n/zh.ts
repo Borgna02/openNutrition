@@ -1454,7 +1454,6 @@ const zh: Record<MessageKey, string> = {
   'burn.surplus': '盈余',
   'burn.note': '差值只计算 {n} 个完整的日子：记录了饮食、并有来自 Apple Health 的消耗数据；今天还没结束，不计入。',
   'burn.weekOf': '{d} 这一周',
-  'burn.app': '你消耗的能量（静息和活动）来自 Apple Health，在 openNutrition iPhone 应用中。',
   'burn.off': '在设置、应用中打开“能量消耗”，即可与饮食并列查看。',
   'burn.turnOn': '打开',
   'burn.waiting': '此期间还没有来自 Apple Health 的数据。静息能量由 Apple Watch 计算。',

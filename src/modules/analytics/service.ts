@@ -3,7 +3,7 @@
 
 import { nutrientGoals } from '@/lib/nutrientGoals'
 import { startOfWeek, weekStartOf, type WeekStart } from '@/lib/week'
-import { and, asc, eq, gte, lte, sql, type SQL } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, lte, sql, type SQL } from 'drizzle-orm'
 import { MEASURE_KINDS } from '@/lib/measurements'
 import { findPatterns } from '@/lib/patterns'
 import { z } from 'zod'
@@ -272,23 +272,19 @@ export const burnedSchema = z.object({
   days: z.array(z.object({ date: z.iso.date(), active: kcal, basal: kcal })).max(400),
 })
 
-/** The phone's count of each day, as it is now: a day with neither value is taken out. */
+/** The phone's count of each day, as it is now: a day with neither value is taken out. One upsert, one delete. */
 export async function saveBurned(db: Db, userId: string, input: z.infer<typeof burnedSchema>) {
-  let saved = 0
-  for (const d of input.days) {
-    const active = d.active === null ? null : Math.round(d.active)
-    const basal = d.basal === null ? null : Math.round(d.basal)
-    if (active === null && basal === null) {
-      await db.delete(energyBurned).where(and(eq(energyBurned.userId, userId), eq(energyBurned.date, d.date)))
-      continue
-    }
+  // the last of a date wins if the phone sent it twice
+  const byDate = new Map(input.days.map((d) => [d.date, { active: d.active === null ? null : Math.round(d.active), basal: d.basal === null ? null : Math.round(d.basal) }]))
+  const rows = [...byDate].filter(([, v]) => v.active !== null || v.basal !== null).map(([date, v]) => ({ userId, date, activeKcal: v.active, basalKcal: v.basal, source: input.source }))
+  const gone = [...byDate].filter(([, v]) => v.active === null && v.basal === null).map(([date]) => date)
+  if (gone.length) await db.delete(energyBurned).where(and(eq(energyBurned.userId, userId), inArray(energyBurned.date, gone)))
+  if (rows.length)
     await db
       .insert(energyBurned)
-      .values({ userId, date: d.date, activeKcal: active, basalKcal: basal, source: input.source })
-      .onConflictDoUpdate({ target: [energyBurned.userId, energyBurned.date], set: { activeKcal: active, basalKcal: basal, source: input.source, updatedAt: new Date() } })
-    saved++
-  }
-  return saved
+      .values(rows)
+      .onConflictDoUpdate({ target: [energyBurned.userId, energyBurned.date], set: { activeKcal: sql`excluded.active_kcal`, basalKcal: sql`excluded.basal_kcal`, source: sql`excluded.source`, updatedAt: sql`now()` } })
+  return rows.length
 }
 
 export async function listBurned(db: Db, userId: string, from: string, to: string) {

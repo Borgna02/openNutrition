@@ -355,13 +355,15 @@ function EnergyCard({ data, today, short, monthName }: { data: History; today: s
   const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${fmt.energyNum(Math.abs(v))}`
   const tone = (v: number | null) => (v === null ? undefined : v < 0 ? 'var(--green-t)' : v > 0 ? 'var(--red-t)' : undefined)
   const has = burned.some((b) => b.active !== null || b.basal !== null)
+  // nothing to show and no way to fill it from here (the browser, Android): no card at all
+  if (!has && !burnedAvailable()) return null
   return (
     <section className="card" aria-labelledby="burn-h">
       <h2 id="burn-h" className="h-ic"><Icon name="flame" />{t('burn.title')} ({fmt.energyUnit})</h2>
       {!has ? (
         <p className="small muted">
-          {burnedAvailable() ? (burnedEnabled() ? t('burn.waiting') : t('burn.off')) : t('burn.app')}
-          {burnedAvailable() && !burnedEnabled() && <> <Link href="/settings" className="text-acc-ink">{t('burn.turnOn')} ›</Link></>}
+          {burnedEnabled() ? t('burn.waiting') : t('burn.off')}
+          {!burnedEnabled() && <> <Link href="/settings" className="text-acc-ink">{t('burn.turnOn')} ›</Link></>}
         </p>
       ) : (
         <>

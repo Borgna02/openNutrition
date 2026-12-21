@@ -1448,7 +1448,6 @@ const en = {
   'burn.surplus': 'Surplus',
   'burn.note': 'The balance counts the {n} whole days with food logged and energy burned from Apple Health; today is not over and stays out.',
   'burn.weekOf': 'Week of {d}',
-  'burn.app': 'The energy you burn (resting and active) comes from Apple Health, in the openNutrition iPhone app.',
   'burn.off': 'Switch on Energy burned in Settings, App, to see it next to what you eat.',
   'burn.turnOn': 'Switch it on',
   'burn.waiting': 'Nothing from Apple Health yet for this period. Resting energy is counted by an Apple Watch.',

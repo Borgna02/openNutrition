@@ -1449,7 +1449,6 @@ const de: Record<MessageKey, string> = {
   'burn.surplus': 'Überschuss',
   'burn.note': 'Die Bilanz zählt die {n} ganzen Tage mit erfasstem Essen und verbrannter Energie aus Apple Health; heute ist nicht vorbei und zählt nicht.',
   'burn.weekOf': 'Woche vom {d}',
-  'burn.app': 'Die verbrannte Energie (Ruhe und aktiv) kommt aus Apple Health, in der openNutrition-App fürs iPhone.',
   'burn.off': 'Schalte Verbrannte Energie unter Einstellungen, App ein, um sie neben deinem Essen zu sehen.',
   'burn.turnOn': 'Einschalten',
   'burn.waiting': 'Für diesen Zeitraum noch nichts aus Apple Health. Die Ruheenergie zählt eine Apple Watch.',

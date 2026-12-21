@@ -1449,7 +1449,6 @@ const es: Record<MessageKey, string> = {
   'burn.surplus': 'Superávit',
   'burn.note': 'El balance cuenta los {n} días completos con comidas registradas y energía gastada de Apple Salud; hoy no ha terminado y queda fuera.',
   'burn.weekOf': 'Semana del {d}',
-  'burn.app': 'La energía que gastas (en reposo y activa) viene de Apple Salud, en la app openNutrition para iPhone.',
   'burn.off': 'Activa Energía gastada en Ajustes, App, para verla junto a lo que comes.',
   'burn.turnOn': 'Activarla',
   'burn.waiting': 'Aún nada de Apple Salud para este periodo. La energía en reposo la cuenta un Apple Watch.',

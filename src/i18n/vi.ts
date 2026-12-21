@@ -1409,7 +1409,6 @@ const vi: Record<MessageKey, string> = {
   'burn.surplus': 'Dư thừa',
   'burn.note': 'Cân bằng tính {n} ngày trọn vẹn có ghi bữa ăn và năng lượng tiêu hao từ Apple Health; hôm nay chưa hết nên không tính.',
   'burn.weekOf': 'Tuần từ {d}',
-  'burn.app': 'Năng lượng bạn tiêu hao (nghỉ ngơi và vận động) lấy từ Apple Health, trong ứng dụng openNutrition cho iPhone.',
   'burn.off': 'Bật Năng lượng tiêu hao trong Cài đặt, Ứng dụng, để xem cạnh những gì bạn ăn.',
   'burn.turnOn': 'Bật',
   'burn.waiting': 'Chưa có dữ liệu từ Apple Health cho kỳ này. Năng lượng nghỉ ngơi do Apple Watch đo.',
