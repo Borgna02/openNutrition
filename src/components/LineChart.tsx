@@ -193,7 +193,7 @@ export function LineChart({
           {(limits ?? []).filter((l) => isFinite(l.y)).map((l, i) => (
             <g key={'lim' + i}>
               <line x1={P.l} y1={Y(l.y)} x2={W - P.r} y2={Y(l.y)} stroke={l.color} strokeWidth="1.6" strokeDasharray="5 4" />
-              <text x={P.l + 3} y={Y(l.y) - 5} textAnchor="start" fontSize="9.5" fontWeight="700" fill={l.color} stroke="var(--surface)" strokeWidth="3" paintOrder="stroke">{l.label ?? formatValue(l.y)}</text>
+              <text x={W - P.r - 2} y={Y(l.y) - 5} textAnchor="end" fontSize="9.5" fontWeight="700" fill={l.color} stroke="var(--surface)" strokeWidth="3" paintOrder="stroke">{l.label ?? formatValue(l.y)}</text>
             </g>
           ))}
           {goal != null && isFinite(goal) && (

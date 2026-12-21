@@ -1653,7 +1653,6 @@ const en = {
   'alcohol.day.warn': 'Days above the Italian daily limit of {limit} g: {n}.',
   'alcohol.day.ok': 'No day above the Italian daily limit of {limit} g.',
   'alcohol.episode': "Days with 60 g or more, heavy episodic drinking by the WHO's definition: {n}.",
-  'alcohol.whoLine': 'WHO heavy day {v} g',
   'alcohol.sources': 'Limits and sources',
   'how.src.alcohol': 'Alcohol limits',
   'how.alcohol.title': 'Alcohol limits',

@@ -362,7 +362,7 @@ function AlcoholCard({ past, short, monthName }: { past: DayRow[]; short: (d: st
         <div className="tile"><div className="l"><Icon name="wine" />{t('alcohol.drinksWeek')}</div><div className="v">{week !== null ? fmt.num(week / 10, 1) : '–'}</div></div>
         <div className="tile"><div className="l"><Icon name="calendar" />{t('alcohol.free')}</div><div className="v">{free}<small> / {days.length}</small></div></div>
       </div>
-      <LineChart points={points} h={140} color="var(--purple)" unit="g" goal={dailyLimit(guideline, sex)} limits={[{ y: EPISODE_G, color: 'var(--red)', label: t('alcohol.whoLine', { v: fmt.num(EPISODE_G, 0) }) }]} formatValue={(v) => fmt.num(v, 0)} label={t('nutrient.alcohol')} formatDate={short} monthName={monthName} empty={t('insights.noData')} />
+      <LineChart points={points} h={140} color="var(--purple)" unit="g" goal={dailyLimit(guideline, sex)} limits={[{ y: EPISODE_G, color: 'var(--red)' }]} formatValue={(v) => fmt.num(v, 0)} label={t('nutrient.alcohol')} formatDate={short} monthName={monthName} empty={t('insights.noData')} />
       {notices.map((n, i) => {
         const level = noticeLevel(n)
         return (
