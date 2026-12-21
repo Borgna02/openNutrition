@@ -37,12 +37,12 @@ export function AiEstimateStep({ onBack, onUse, onLog, initialMeal = '', busy = 
       <button type="button" className="btn tinted xs !w-auto mb-3" onClick={onBack}><Icon name="chevronLeft" /> {t('common.back')}</button>
       <p className="small muted mb-3">{t('estimate.hint')}</p>
       <textarea className="field on2 desc-in mb-2" autoFocus={!initialMeal} value={meal} onChange={(e) => setMeal(e.target.value)} placeholder={t('estimate.placeholder')} aria-label={t('estimate.meal')} />
-      <button type="button" className={`btn tinted ${links.length ? 'mb-2' : 'mb-4'}`} disabled={!ready} onClick={() => void copyPrompt()}><Icon name="copy" /> {t('estimate.copy')}</button>
-      {links.length > 0 && (
-        <div className="flex items-center gap-2 mb-4">
-          <span className="small muted shrink-0">{t('estimate.openIn')}</span>
+      {/* the ways on appear once there is a meal to ask about: copy, or open a chat with it typed in */}
+      {ready && (
+        <div className="flex gap-2 mb-4">
+          <button type="button" className="btn tinted sm flex-1" onClick={() => void copyPrompt()}><Icon name="copy" /> {t(links.length ? 'estimate.copyShort' : 'estimate.copy')}</button>
           {links.map((l) => (
-            <a key={l.id} className="btn tinted xs !w-auto flex-1" href={l.url} target="_blank" rel="noopener noreferrer" onClick={openChat}>
+            <a key={l.id} className="btn tinted sm flex-1" href={l.url} target="_blank" rel="noopener noreferrer" onClick={openChat} aria-label={t('estimate.openIn', { app: l.name })}>
               <Icon name="sparkles" /> {l.name}
             </a>
           ))}
@@ -59,7 +59,8 @@ export function AiEstimateStep({ onBack, onUse, onLog, initialMeal = '', busy = 
           {parsed.skipped > 0 && <p className="small text-amber-500 mt-1" role="alert">{t('estimate.incomplete', { n: parsed.skipped })}</p>}
         </div>
       )}
-      <div className="sheet-foot">
+      {/* nothing to log until an answer has been read: no greyed-out buttons taking the space above the keyboard */}
+      {parsed && <div className="sheet-foot">
         {onLog ? (
           <>
             <button className="btn primary" disabled={!parsed || busy} onClick={() => parsed && onLog(parsed)}>
@@ -71,7 +72,7 @@ export function AiEstimateStep({ onBack, onUse, onLog, initialMeal = '', busy = 
         ) : (
           <button className="btn primary" disabled={!parsed || busy} onClick={() => parsed && onUse(parsed)}>{t('estimate.use')}</button>
         )}
-      </div>
+      </div>}
     </>
   )
 }
