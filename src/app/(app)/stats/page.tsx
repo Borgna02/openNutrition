@@ -28,7 +28,7 @@ import type { MessageKey } from '@/i18n'
 import { intlLocale } from '@/i18n/locales'
 import { STATS_RANGED, statsVisible, type StatsCard } from '@/lib/statsLayout'
 import { EnergyBalanceChart } from '@/components/EnergyBalanceChart'
-import { balanceDays, balanceSummary, byWeek, type BurnedIn } from '@/lib/energyBalance'
+import { balanceDays, balanceMacros, balanceSummary, byWeek, type BurnedIn } from '@/lib/energyBalance'
 import { burnedAvailable, burnedEnabled, syncBurned } from '@/lib/client/healthBurn'
 
 interface DayRow {
@@ -348,6 +348,8 @@ function EnergyCard({ data, today, short, monthName }: { data: History; today: s
   const burned = data.burned ?? []
   const days = balanceDays(data.days, burned, today)
   const sum = balanceSummary(days)
+  const macros = balanceMacros(data.days, days)
+  const hasMacros = macros.protein !== null || macros.carbohydrate !== null || macros.fat !== null
   const cols = days.length > 92 ? byWeek(days) : days
   const e = (v: number) => fmt.energyNum(v)
   const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${fmt.energyNum(Math.abs(v))}`
@@ -365,7 +367,7 @@ function EnergyCard({ data, today, short, monthName }: { data: History; today: s
         <>
           <div className="tiles mb-2.5">
             <div className="tile"><div className="l"><Icon name="flame" />{t('burn.burned')}</div><div className="v">{sum.burned !== null ? e(sum.burned) : '–'}</div>{sum.active !== null && <div className="small muted">{t('burn.ofActive', { v: e(sum.active) })}</div>}</div>
-            <div className="tile"><div className="l"><Icon name="chartLine" />{t('burn.eaten')}</div><div className="v">{sum.eaten !== null ? e(sum.eaten) : '–'}</div></div>
+            <div className="tile"><div className="l"><Icon name="chartLine" />{t('burn.eaten')}</div><div className="v">{sum.eaten !== null ? e(sum.eaten) : '–'}</div>{hasMacros && <div className="small muted num">{(['protein', 'carbohydrate', 'fat'] as const).map((c) => `${t(`nutrient.${c}` as MessageKey).slice(0, 1)} ${macros[c] !== null ? fmt.num(macros[c]!, 0) : '?'}`).join(' · ')} g</div>}</div>
             <div className="tile"><div className="l"><Icon name="target" />{t('burn.delta')}</div><div className="v" style={{ color: tone(sum.delta) }}>{sum.delta !== null ? signed(sum.delta) : '–'}</div><div className="small muted">{t('burn.perDay')}</div></div>
             <div className="tile"><div className="l"><Icon name="scale" />{t('burn.period')}</div><div className="v" style={{ color: tone(sum.total) }}>{sum.total !== null ? signed(sum.total) : '–'}</div>{sum.kg !== null && <div className="small muted">≈ {sum.kg > 0 ? '+' : sum.kg < 0 ? '−' : ''}{fmt.num(Math.abs(fmt.weightValue(sum.kg)), 1)} {fmt.weightUnit}</div>}</div>
           </div>

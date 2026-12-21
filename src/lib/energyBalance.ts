@@ -8,7 +8,7 @@ export interface BalanceDayIn {
   date: string
   logged: boolean
   incomplete: boolean
-  food: { energy?: number }
+  food: { energy?: number; protein?: number; carbohydrate?: number; fat?: number }
   supplements: { energy?: number }
 }
 export interface BurnedIn {
@@ -59,6 +59,16 @@ export function byWeek(cols: BalanceCol[]): BalanceCol[] {
     out.push({ d: w[0].d, basal: m('basal'), active: m('active'), eaten: m('eaten'), delta: m('delta'), open: w.some((c) => c.open) })
   }
   return out
+}
+
+export type Macros = { protein: number | null; carbohydrate: number | null; fat: number | null }
+
+/** The average macros of the days that have a balance, so they go with "eaten a day". */
+export function balanceMacros(days: BalanceDayIn[], cols: BalanceCol[]): Macros {
+  const whole = new Set(cols.filter((c) => c.delta !== undefined).map((c) => c.d))
+  const ds = days.filter((d) => whole.has(d.date))
+  const m = (k: 'protein' | 'carbohydrate' | 'fat') => mean(ds.flatMap((d) => (d.food[k] === undefined ? [] : [d.food[k]!])))
+  return { protein: m('protein'), carbohydrate: m('carbohydrate'), fat: m('fat') }
 }
 
 export function balanceSummary(cols: BalanceCol[]): BalanceSummary {

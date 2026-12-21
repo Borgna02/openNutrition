@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { balanceDays, balanceSummary, byWeek } from '@/lib/energyBalance'
+import { balanceDays, balanceMacros, balanceSummary, byWeek } from '@/lib/energyBalance'
 import { burnedPayload, readWindow } from '@/lib/client/healthBurn'
 
 const day = (date: string, energy?: number, incomplete = false) => ({ date, logged: energy !== undefined, incomplete, food: energy === undefined ? {} : { energy }, supplements: {} })
@@ -24,6 +24,11 @@ describe('energy balance', () => {
     expect(s).toMatchObject({ days: 2, eaten: 2300, delta: 200, total: 400 })
     expect(s.burned).toBe((2200 + 2000 + 2100 + 1900) / 4)
     expect(s.kg).toBeCloseTo(400 / 7700)
+  })
+  it('averages the macros of the same whole days', () => {
+    const ds = [{ ...day('2026-10-01', 2000), food: { energy: 2000, protein: 100, fat: 60 } }, { ...day('2026-10-02', 2000), food: { energy: 2000, protein: 140 } }, { ...day('2026-10-03', 1000), food: { energy: 1000, protein: 999 } }]
+    const c = balanceDays(ds, [{ date: '2026-10-01', active: 0, basal: 2000 }, { date: '2026-10-02', active: 0, basal: 2000 }], '2026-10-09')
+    expect(balanceMacros(ds, c)).toEqual({ protein: 120, carbohydrate: null, fat: 60 })
   })
   it('a resting energy the phone does not have means no balance', () => {
     expect(balanceDays([day('2026-10-01', 2000)], [{ date: '2026-10-01', active: 500, basal: null }], '2026-10-09')[0].delta).toBeUndefined()
