@@ -227,6 +227,8 @@ const vi: Record<MessageKey, string> = {
   'estimate.meal': 'Bữa ăn',
   'estimate.placeholder': 'Một pizza margherita lớn và một chai bia 33 cl',
   'estimate.copy': 'Sao chép prompt',
+  'estimate.openIn': 'Mở trong',
+  'estimate.openedCopied': 'Đã mở với prompt điền sẵn. Prompt cũng đã được sao chép, phòng khi chat yêu cầu đăng nhập.',
   'estimate.copied': 'Đã sao chép prompt. Dán vào chat AI, rồi dán câu trả lời vào đây.',
   'estimate.answer': 'Câu trả lời của AI',
   'estimate.pastePlaceholder': 'Dán câu trả lời vào đây',

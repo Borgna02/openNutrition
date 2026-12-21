@@ -226,6 +226,8 @@ const it: Record<MessageKey, string> = {
   'estimate.meal': 'Pasto',
   'estimate.placeholder': 'Una pizza margherita grande e una birra da 33 cl',
   'estimate.copy': 'Copia prompt',
+  'estimate.openIn': 'Apri in',
+  'estimate.openedCopied': 'Aperto con il prompt già scritto. È anche copiato, nel caso la chat ti chieda di accedere.',
   'estimate.copied': 'Prompt copiato. Incollalo nella tua chat AI, poi incolla qui la risposta.',
   'estimate.answer': "Risposta dell'AI",
   'estimate.pastePlaceholder': 'Incolla qui la risposta',

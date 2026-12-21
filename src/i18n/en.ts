@@ -225,6 +225,8 @@ const en = {
   'estimate.meal': 'Meal',
   'estimate.placeholder': 'A large margherita pizza and a 33 cl beer',
   'estimate.copy': 'Copy prompt',
+  'estimate.openIn': 'Open in',
+  'estimate.openedCopied': 'Opened with the prompt typed in. It is copied too, in case the chat asks you to sign in.',
   'estimate.copied': 'Prompt copied. Paste it into your AI chat, then paste the answer here.',
   'estimate.answer': 'AI answer',
   'estimate.pastePlaceholder': 'Paste the answer here',

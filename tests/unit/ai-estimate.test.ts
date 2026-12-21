@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estimatePrompt, parseEstimate } from '@/lib/aiText'
+import { CHAT_LINK_MAX, chatLinks, estimatePrompt, parseEstimate } from '@/lib/aiText'
 
 describe('estimate with AI (quick entry)', () => {
   it('puts the meal and the language in the prompt', () => {
@@ -42,5 +42,18 @@ describe('estimate with AI (quick entry)', () => {
     const many = Array.from({ length: 42 }, (_, i) => `- Food ${i}: 10 kcal`).join('\n')
     expect(parseEstimate(many)).toMatchObject({ skipped: 2, nutrients: { energy: 400 } })
     expect(parseEstimate('{"name":"x","kcal":5}')?.skipped).toBe(0)
+  })
+})
+
+describe('chat links', () => {
+  it('open ChatGPT and Claude with the prompt typed in', () => {
+    const l = chatLinks('Estimate: pasta & ragù')
+    expect(l.map((x) => x.id)).toEqual(['chatgpt', 'claude'])
+    expect(l[0].url).toBe('https://chatgpt.com/?q=Estimate%3A%20pasta%20%26%20rag%C3%B9')
+    expect(l[1].url.startsWith('https://claude.ai/new?q=Estimate%3A')).toBe(true)
+  })
+  it('are left out when the encoded prompt is too long or empty', () => {
+    expect(chatLinks('à'.repeat(CHAT_LINK_MAX / 6 + 1))).toEqual([])
+    expect(chatLinks('   ')).toEqual([])
   })
 })

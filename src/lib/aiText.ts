@@ -279,3 +279,20 @@ function read(text: string): Read | null {
 export function parsePasted(text: string): PastedItem[] | null {
   return read(text)?.items ?? null
 }
+
+/**
+ * Links that open an AI chat with the prompt already typed in, not sent (claude.ai/new?q=, chatgpt.com/?q=).
+ * Neither parameter is documented: tested on iOS, Android and desktop in Nov 2026 (AIL compatibility
+ * table, ail-spec.github.io/ail), and verified only up to about 2000 encoded characters, so a longer
+ * prompt gets no links and stays on copy and paste. Signed out, ChatGPT may send at once and Claude may
+ * lose the text at its login: the prompt is copied as well, so it can be pasted there.
+ */
+export const CHAT_LINK_MAX = 2000
+export function chatLinks(prompt: string): { id: 'chatgpt' | 'claude'; name: string; url: string }[] {
+  const q = encodeURIComponent(prompt)
+  if (!prompt.trim() || q.length > CHAT_LINK_MAX) return []
+  return [
+    { id: 'chatgpt', name: 'ChatGPT', url: `https://chatgpt.com/?q=${q}` },
+    { id: 'claude', name: 'Claude', url: `https://claude.ai/new?q=${q}` },
+  ]
+}

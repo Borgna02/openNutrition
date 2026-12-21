@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react'
 import { useApp } from './AppProvider'
 import Icon from './Icon'
 import { toast } from './ui'
-import { estimatePrompt, parseEstimate, type PastedItem } from '@/lib/aiText'
+import { chatLinks, estimatePrompt, parseEstimate, type PastedItem } from '@/lib/aiText'
 import { copyText } from '@/lib/client/clipboard'
 
 export function AiEstimateStep({ onBack, onUse, onLog, initialMeal = '', busy = false }: { onBack: () => void; /** the values go to the form to be looked over; without onLog this is the only way on */ onUse: (item: PastedItem) => void; /** logged as they are */ onLog?: (item: PastedItem) => void; /** the meal already described elsewhere (a meal's note) */ initialMeal?: string; busy?: boolean }) {
@@ -14,13 +14,22 @@ export function AiEstimateStep({ onBack, onUse, onLog, initialMeal = '', busy = 
   const [meal, setMeal] = useState(initialMeal)
   const [answer, setAnswer] = useState('')
   const parsed = useMemo(() => (answer.trim() ? parseEstimate(answer) : null), [answer])
-  async function copyPrompt() {
+  const prompt = useMemo(() => {
     let language = 'English'
     try {
       language = new Intl.DisplayNames(['en'], { type: 'language' }).of(user.locale) ?? language
     } catch {}
-    const ok = await copyText(estimatePrompt(language, meal))
+    return estimatePrompt(language, meal)
+  }, [user.locale, meal])
+  const ready = meal.trim().length >= 2
+  const links = ready ? chatLinks(prompt) : []
+  async function copyPrompt() {
+    const ok = await copyText(prompt)
     toast(ok ? t('estimate.copied') : t('common.copyFailed'), !ok)
+  }
+  // the chat opens with the prompt typed in; it is on the clipboard too, for a chat that asks to sign in first
+  function openChat() {
+    void copyText(prompt).then((ok) => ok && toast(t('estimate.openedCopied')))
   }
   const n = parsed?.nutrients
   return (
@@ -28,7 +37,17 @@ export function AiEstimateStep({ onBack, onUse, onLog, initialMeal = '', busy = 
       <button type="button" className="btn tinted xs !w-auto mb-3" onClick={onBack}><Icon name="chevronLeft" /> {t('common.back')}</button>
       <p className="small muted mb-3">{t('estimate.hint')}</p>
       <textarea className="field on2 desc-in mb-2" autoFocus={!initialMeal} value={meal} onChange={(e) => setMeal(e.target.value)} placeholder={t('estimate.placeholder')} aria-label={t('estimate.meal')} />
-      <button type="button" className="btn tinted mb-4" disabled={meal.trim().length < 2} onClick={() => void copyPrompt()}><Icon name="copy" /> {t('estimate.copy')}</button>
+      <button type="button" className={`btn tinted ${links.length ? 'mb-2' : 'mb-4'}`} disabled={!ready} onClick={() => void copyPrompt()}><Icon name="copy" /> {t('estimate.copy')}</button>
+      {links.length > 0 && (
+        <div className="flex items-center gap-2 mb-4">
+          <span className="small muted shrink-0">{t('estimate.openIn')}</span>
+          {links.map((l) => (
+            <a key={l.id} className="btn tinted xs !w-auto flex-1" href={l.url} target="_blank" rel="noopener noreferrer" onClick={openChat}>
+              <Icon name="sparkles" /> {l.name}
+            </a>
+          ))}
+        </div>
+      )}
       <textarea className="field on2 desc-in mb-2" value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder={t('estimate.pastePlaceholder')} aria-label={t('estimate.answer')} />
       {answer.trim() && !parsed && <p className="small text-red-500 mb-2" role="alert">{t('estimate.unreadable')}</p>}
       {parsed && n && (

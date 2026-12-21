@@ -220,6 +220,8 @@ const zhHant: Record<MessageKey, string> = {
   'estimate.meal': '餐點',
   'estimate.placeholder': '一個大號瑪格麗特披薩和一瓶 33 cl 啤酒',
   'estimate.copy': '複製提示詞',
+  'estimate.openIn': '開啟於',
+  'estimate.openedCopied': '已開啟並填好提示詞。提示詞也已複製，以防聊天要求你先登入。',
   'estimate.copied': '提示詞已複製。貼到你的 AI 聊天中,然後把回答貼到這裡。',
   'estimate.answer': 'AI 的回答',
   'estimate.pastePlaceholder': '在此貼上回答',
