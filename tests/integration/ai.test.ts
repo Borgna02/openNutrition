@@ -6,6 +6,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { eq } from 'drizzle-orm'
 import { call, freshDb, signUp } from '../helpers'
 import { POST as analyze } from '@/app/api/v1/ai/analyze/route'
+import { POST as estimate } from '@/app/api/v1/ai/estimate/route'
+import { POST as contribute } from '@/app/api/v1/foods/route'
+import { POST as describeMeal } from '@/app/api/v1/foods/describe/route'
 import { GET as status } from '@/app/api/v1/ai/status/route'
 import { DELETE as discard, GET as getAnalysis } from '@/app/api/v1/ai/analyses/[id]/route'
 import { POST as confirm } from '@/app/api/v1/ai/analyses/[id]/confirm/route'
@@ -139,6 +142,88 @@ describe('photo analysis with confirmation', () => {
     const f = new FormData()
     f.append('nope', 'x')
     expect((await call(analyze, 'POST', '/x', { cookie: alice.cookie, body: f })).status).toBe(400)
+  })
+})
+
+describe('a note, a weighed total and another look (#69)', () => {
+  type Cand = { name: string; estimatedGrams: number | null; matches: { id: string }[]; estimate?: { grams: number | null; nutrients: Record<string, number> } | null }
+  const send = (cookie: string, fields: Record<string, string> = {}) => {
+    const f = form(jpeg)
+    for (const [k, v] of Object.entries(fields)) f.append(k, v)
+    return call(analyze, 'POST', '/x', { cookie, body: f })
+  }
+  const names = (r: { json: { analysis: { result: { candidates: Cand[] } } } }) => r.json.analysis.result.candidates.map((c) => c.name)
+
+  it('hands the note to the model and scales the grams to the weight in code', async () => {
+    const r = await send(alice.cookie, { note: 'no banana, but with butter', weight: '140' })
+    expect(r.status).toBe(201)
+    expect(names(r)).toEqual(['rolled oats', 'butter'])
+    expect(r.json.analysis.result).toMatchObject({ scaled: true, weight: 140 })
+    expect(r.json.analysis.result.candidates.map((c: Cand) => c.estimatedGrams)).toEqual([120, 20])
+  })
+  it('refuses a note that is too long, a weight that is none and broken lists', async () => {
+    expect((await send(alice.cookie, { note: 'x'.repeat(501) })).status).toBe(400)
+    expect((await send(alice.cookie, { weight: 'heavy' })).status).toBe(400)
+    expect((await send(alice.cookie, { weight: '-5' })).status).toBe(400)
+    expect((await send(alice.cookie, { kept: '{' })).status).toBe(400)
+    expect((await send(alice.cookie, { previous: 'nope' })).status).toBe(400)
+  })
+  it('looks again: keeps what the person fixed, leaves out what they removed, and touches nothing when it fails', async () => {
+    const first = (await send(alice.cookie, { weight: '170', note: 'with butter' })).json.analysis
+    const oats = first.result.candidates[0].matches[0].id
+    const kept = JSON.stringify([{ name: 'rolled oats', label: 'Oats', foodId: oats, amount: 90, unit: 'g', grams: 90, estimate: null }])
+    const r = await send(alice.cookie, { previous: first.id, note: 'there is dragon fruit too', weight: '170', kept, removed: '["Banana"]' })
+    expect(r.status).toBe(201)
+    // the first note still counts, and the rest shares the 80 g that are left
+    expect(names(r)).toEqual(['butter', 'dragon fruit smoothie bowl'])
+    const grams = r.json.analysis.result.candidates.map((c: Cand) => c.estimatedGrams)
+    expect(grams[0] + grams[1]).toBeCloseTo(80)
+    expect(r.json.analysis.result.kept[0].match.id).toBe(oats)
+    const failed = await send(alice.cookie, { previous: first.id, note: 'fail' })
+    expect(failed.status).toBe(503)
+    // the first list can still be saved, once
+    const save = () => call(confirm, 'POST', '/x', { cookie: alice.cookie, params: { id: first.id }, body: { date: '2026-10-09', mealSlot: 'lunch', items: [{ foodId: oats, amount: 60, unit: 'g' }] } })
+    expect((await Promise.all([save(), save()])).map((x) => x.status).sort()).toEqual([201, 409])
+    expect((await call(day, 'GET', '/x', { cookie: alice.cookie, params: { date: '2026-10-09' } })).json.totals.food.count).toBe(1)
+    // saved: nothing left to correct; and nobody corrects someone else's
+    expect((await send(alice.cookie, { previous: first.id, note: 'x' })).status).toBe(409)
+    expect((await send(bob.cookie, { previous: first.id, note: 'x' })).status).toBe(404)
+  })
+  it('two taps on "look again" are one analysis', async () => {
+    const first = (await send(alice.cookie)).json.analysis
+    const [a, b] = await Promise.all([send(alice.cookie, { previous: first.id, note: 'with butter' }), send(alice.cookie, { previous: first.id, note: 'with butter' })])
+    expect(a.json.analysis.id).toBe(b.json.analysis.id)
+  })
+  it('a food that cannot be saved leaves nothing behind, and the list can be saved again', async () => {
+    const a = (await send(alice.cookie)).json.analysis
+    const good = { foodId: a.result.candidates[0].matches[0].id, amount: 60, unit: 'g' }
+    const save = (items: unknown[]) => call(confirm, 'POST', '/x', { cookie: alice.cookie, params: { id: a.id }, body: { date: '2026-10-10', mealSlot: 'lunch', items } })
+    expect((await save([good, { ...good, foodId: '00000000-0000-4000-8000-000000000000' }])).status).toBe(404)
+    expect((await call(day, 'GET', '/x', { cookie: alice.cookie, params: { date: '2026-10-10' } })).json.totals.food.count).toBe(0)
+    expect((await save([good])).status).toBe(201)
+  })
+  it('only my own foods: no catalogue, the AI estimate for the rest', async () => {
+    await call(patchMe, 'PATCH', '/x', { cookie: bob.cookie, body: { settings: { aiOwnFoodsOnly: true } } })
+    const mine = await call(contribute, 'POST', '/x', { cookie: bob.cookie, body: { name: 'My rolled oats', basisUnit: 'g', nutrients: { energy: 370 }, servings: [] } })
+    expect(mine.status).toBe(201)
+    const [oats, banana] = (await send(bob.cookie)).json.analysis.result.candidates as Cand[]
+    expect(oats.matches.map((m) => m.id)).toEqual([mine.json.food.id])
+    expect(banana.matches).toEqual([])
+    expect(banana.estimate).toMatchObject({ grams: 110, nutrients: { energy: 220 } })
+    // describing a meal goes by the same switch
+    const d = await call(describeMeal, 'POST', '/x', { cookie: bob.cookie, body: { text: 'a banana smoothie', ai: true } })
+    expect(d.json.items.map((i: { food: { id: string } | null }) => i.food?.id ?? null)).toEqual([mine.json.food.id, null])
+    // switched off, the catalogue is back
+    expect(((await send(bob.cookie, { ownOnly: 'false' })).json.analysis.result.candidates[1] as Cand).matches.length).toBeGreaterThan(0)
+    await call(patchMe, 'PATCH', '/x', { cookie: bob.cookie, body: { settings: { aiOwnFoodsOnly: false } } })
+  })
+  it('estimates single foods on request', async () => {
+    const r = await call(estimate, 'POST', '/x', { cookie: alice.cookie, body: { foods: [{ name: 'dragon fruit', grams: 50 }] } })
+    expect(r.json.estimates).toEqual([{ grams: 50, nutrients: { energy: 100, protein: 1, carbohydrate: 10, fat: 5 } }])
+    expect((await call(estimate, 'POST', '/x', { cookie: alice.cookie, body: { foods: [] } })).status).toBe(400)
+    expect((await call(estimate, 'POST', '/x', { body: { foods: [{ name: 'x', grams: 1 }] } })).status).toBe(401)
+    setEnv({ AI_PROVIDER: 'none' })
+    expect((await call(estimate, 'POST', '/x', { cookie: alice.cookie, body: { foods: [{ name: 'x', grams: 1 }] } })).status).toBe(503)
   })
 })
 

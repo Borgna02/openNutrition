@@ -12,24 +12,74 @@ import { aiAnalyses } from '@/db/schema'
 import { config } from '@/server/config'
 import { HttpError, notFound } from '@/server/http'
 import type { User } from '@/server/session'
-import { addEntry, entryDto } from '../diary/service'
-import { foodDto, searchFoods, type Food } from '../foods/service'
+import { localName } from '@/i18n/locales'
+import { addEntry, deleteEntry, entryDto } from '../diary/service'
+import { foodDto, getFood, searchFoods, type Food } from '../foods/service'
+import { estimateFoods, type FoodEstimate } from './describe'
 import { processMealPhoto } from './image'
+import { cookedWords, labelScore } from './labelMatch'
 import { GOOD_MATCH, matchScore, NO_MATCH, queriesFor } from './rank'
+import { scaleGrams } from './scale'
 import { AI_ERROR_STATUS, AiProviderError, providerFor } from './providers'
 import { loadAiConfig } from './settings'
-import { parseAnalysis, type AiCandidate } from './schema'
+import { analysisJsonSchema, parseAnalysis, photoPrompt, type AiCandidate } from './schema'
 
 export type Analysis = typeof aiAnalyses.$inferSelect
 
 export interface CandidateWithMatches extends AiCandidate {
   matches: ReturnType<typeof matchDto>[]
+  /** the model's own numbers, for a food without a match (only my own foods) */
+  estimate?: FoodEstimate | null
+}
+
+const keptSchema = z.object({
+  name: z.string().trim().min(1).max(300),
+  label: z.string().trim().min(1).max(300),
+  foodId: z.uuid().nullable(),
+  amount: z.number().min(0).max(10000).nullable(),
+  /** what that amount weighs, when it is a weight: the scale's total minus this is left for the rest */
+  grams: z.number().min(0).max(10000).nullable(),
+  estimate: z.object({ grams: z.number().positive().max(10000).nullable(), nutrients: z.record(z.string().max(40), z.number().min(0).max(100000)) }).nullable(),
+})
+
+/** What can come along with a photo. All of it is optional. */
+export const analyzeOptionsSchema = z.object({
+  /** what the camera cannot see, in the person's words */
+  note: z.string().trim().max(500).optional(),
+  /** the whole meal on the scale, in grams */
+  weight: z.number().min(1).max(10000).optional(),
+  /** look again: the analysis this one corrects. It stays as it is; the page replaces it when this one is good. */
+  previous: z.uuid().optional(),
+  /** foods the person changed or added by hand: they stay, and are not looked for again */
+  kept: z.array(keptSchema).max(40).default([]),
+  /** only the person's own foods; left out, the setting decides */
+  ownOnly: z.boolean().optional(),
+  /** names of foods the person took out */
+  removed: z.array(z.string().trim().min(1).max(300)).max(40).default([]),
+})
+export type AnalyzeOptions = z.input<typeof analyzeOptionsSchema>
+
+/** What `ai_analyses.result` holds. While pending or failed only the first part is there. */
+export interface StoredResult {
+  note?: string | null
+  weight?: number | null
+  /** the analysis this one corrects */
+  refines?: string | null
+  kept?: (z.infer<typeof keptSchema> & { match: ReturnType<typeof matchDto> | null })[]
+  removed?: string[]
+  ownOnly?: boolean
+  /** the amounts were scaled to `weight` */
+  scaled?: boolean
+  isFood?: boolean
+  uncertainties?: string[]
+  candidates?: CandidateWithMatches[]
 }
 
 function matchDto(f: ReturnType<typeof foodDto>) {
   return {
     id: f.id,
     name: f.name,
+    names: f.names,
     brand: f.brand,
     source: f.source,
     basisUnit: f.basisUnit,
@@ -105,8 +155,12 @@ const plainWords = (s: string) =>
  * enough ("white" would offer white grapefruit juice for white rice). A staple on a plate is
  * cooked, so its dry entry and its flour are left out unless the model says it is dry. The rest
  * is ranked by `matchScore`: plain, generic entries before mixed dishes and branded products.
+ *
+ * In another language than English the catalogue is also searched with `label`, and such a hit is
+ * judged by the label's own words (`labelScore`): a French table has no English names (#155).
+ * `ownOnly` leaves the catalogue out: a food of your own that really is this food, or nothing.
  */
-export async function matchCandidate(db: Db, userId: string, c: Pick<AiCandidate, 'name' | 'searchTerms'> & { label?: string | null }): Promise<Food[]> {
+export async function matchCandidate(db: Db, userId: string, c: Pick<AiCandidate, 'name' | 'searchTerms'> & { label?: string | null }, opts: { locale?: string; ownOnly?: boolean } = {}): Promise<Food[]> {
   const guess = [c.name, ...c.searchTerms]
   const all = [...new Set(guess.flatMap(stems))]
   const heads = all.filter((st) => !MODIFIERS.has(st))
@@ -117,22 +171,37 @@ export async function matchCandidate(db: Db, userId: string, c: Pick<AiCandidate
   const saysDry = DRY.test(named.join(' '))
   const staple = !saysDry && named.some((w) => STAPLES.has(w))
   const related = (f: Food) => {
-    const words = plainWords(f.name + ' ' + (f.brand ?? ''))
+    // any of its names: the Swiss table's main name is German, its English one stands beside it
+    const names = [f.name, f.brand ?? '', ...Object.values(f.names ?? {})].join(' ')
+    const words = plainWords(names)
     if (!want.some((st) => words.some((w) => w.startsWith(st)))) return false
     // a staple needs a cooked or canned entry: "white rice, long grain, unenriched" is dry without saying so
-    return !staple || COOKED.test(words.join(' ')) || READY.test(words.join(' '))
+    return !staple || COOKED.test(words.join(' ')) || READY.test(words.join(' ')) || cookedWords(names)
+  }
+  const label = c.label?.trim()
+  const foreign = label && opts.locale !== 'en' && label.toLowerCase() !== c.name.toLowerCase() ? label : null
+  /** how well a food fits the everyday name, by its names in that language; null when it is another food */
+  const byLabel = (f: Food): number | null => {
+    if (!foreign) return null
+    const local = opts.locale ? localName(f.names, opts.locale) : undefined
+    // an English record's main name says nothing here: a "raisin" is a grape in French
+    const names = [local, f.language === 'en' && f.source !== 'user' ? undefined : f.name].filter((n): n is string => !!n)
+    const scores = names.filter((n) => !staple || cookedWords(n) || COOKED.test(plainWords(n).join(' '))).map((n) => labelScore(foreign, n, opts.locale))
+    const found = scores.filter((s) => s !== null)
+    return found.length ? Math.max(...found) : null
   }
   // your own foods first (#69): the 2% tvorog you saved beats a catalogue entry with a similar
   // name. They are often named in your own language, so the everyday name (label) is searched too,
   // and its best hit counts without the English head-word check.
   const own = new Map<string, Food>()
-  const label = c.label?.trim()
   for (const q of [...new Set([label, ...guess].filter((x): x is string => !!x))].slice(0, 4)) {
     const r = await searchFoods(db, userId, { q, page: 1, pageSize: 6, sort: 'relevance', complete: false, mine: true, source: undefined, hasBarcode: undefined })
-    const hits = q === label && label !== c.name ? r.items.slice(0, 1) : r.items.filter(related)
+    const named = (f: Food) => (byLabel(f) ?? 0) > 1 || (related(f) && matchScore(c, { name: f.names?.en ?? f.name, source: f.source, kcal: f.nutrients.energy ?? null }) > 1)
+    const hits = opts.ownOnly ? r.items.filter(named) : q === label && label !== c.name ? r.items.slice(0, 1) : r.items.filter(related)
     for (const f of hits) own.set(f.id, f)
     if (own.size) break
   }
+  if (opts.ownOnly) return [...own.values()].slice(0, 5)
   // catalogue entries, best first; the whole catalogue only when the generic tables have no good match
   const seen = new Map<string, { food: Food; score: number }>()
   const add = (items: Food[]) => {
@@ -145,15 +214,36 @@ export async function matchCandidate(db: Db, userId: string, c: Pick<AiCandidate
       if (score > NO_MATCH && (!old || old.score < score)) seen.set(food.id, { food, score })
     }
   }
-  const search = async (q: string, source?: string[]) => {
-    const r = await searchFoods(db, userId, { q, page: 1, pageSize: 15, sort: 'relevance', complete: false, mine: false, source, hasBarcode: undefined })
+  // hits on the everyday name; the same food in the person's own language goes first
+  const local = new Set<string>()
+  const addLocal = (items: Food[]) => {
+    for (const [i, food] of items.entries()) {
+      const fits = own.has(food.id) || food.nutrients.energy == null ? null : byLabel(food)
+      if (fits === null || fits < 1) continue
+      const score = fits + (food.source === 'off' ? -1.5 : 1) - i * 0.01
+      local.add(food.id)
+      const old = seen.get(food.id)
+      if (!old || old.score < score) seen.set(food.id, { food, score })
+    }
+  }
+  const search = async (q: string, source?: string[], locale?: string) => {
+    const r = await searchFoods(db, userId, { q, page: 1, pageSize: 15, sort: 'relevance', complete: false, mine: false, source, hasBarcode: undefined }, locale)
     return r.items
   }
-  for (const q of queriesFor(c)) add(await search(q, ['usda', 'swiss', 'tfda', 'user']))
+  const GENERIC = ['usda', 'swiss', 'tfda', 'csv', 'user']
+  for (const q of queriesFor(c)) add(await search(q, GENERIC))
+  if (foreign) addLocal(await search(foreign, GENERIC, opts.locale))
   const best = Math.max(NO_MATCH, ...[...seen.values()].map((x) => x.score))
-  if (best < GOOD_MATCH) for (const q of guess.slice(0, 4)) add(await search(q))
+  if (best < GOOD_MATCH) {
+    for (const q of guess.slice(0, 4)) add(await search(q))
+    if (foreign) addLocal(await search(foreign, undefined, opts.locale))
+  }
   const ranked = [...seen.values()].sort((a, b) => b.score - a.score).map((x) => x.food)
-  return [...own.values(), ...ranked].slice(0, 5)
+  const out = [...own.values(), ...ranked].slice(0, 5)
+  // five English entries must not push out the only one in the person's language
+  const mine = ranked.find((f) => local.has(f.id))
+  if (mine && !out.includes(mine)) out[out.length - 1] = mine
+  return out
 }
 
 export async function purgeExpiredPhotos(db: Db) {
@@ -174,6 +264,12 @@ const LOCAL_MIN_TIMEOUT_MS = 600_000
 /** Analyses still waiting for the provider, so discarding one also stops the model. */
 const running = new Map<string, AbortController>()
 
+/** On top of that, for the estimate of foods without a match: words only, so quick. */
+const ESTIMATE_TIMEOUT_MS = 180_000
+
+/** "Look again" that is still being answered: a second tap gets the same analysis, not another one. */
+const looking = new Map<string, ReturnType<typeof startAnalysis>>()
+
 export function timeoutFor(providerId: string) {
   return providerId === 'ollama' ? Math.max(config().AI_TIMEOUT_MS, LOCAL_MIN_TIMEOUT_MS) : config().AI_TIMEOUT_MS
 }
@@ -193,13 +289,42 @@ function dedupe(foods: AiCandidate[]): AiCandidate[] {
  * Start an analysis. It runs as a job: when the provider answers within a few seconds the
  * finished analysis comes back directly; a slow (local) model answers later and the client
  * polls `GET /api/v1/ai/analyses/{id}`, which shows status "pending" until then.
+ *
+ * With `previous` it looks at the same photo again, with the person's correction and the earlier
+ * answer. That is a new analysis: the earlier one is untouched, so a failure costs nothing.
  */
-export async function analyzeMealPhoto(db: Db, user: User, file: Buffer, opts: { wait?: number; onLate?: (a: Analysis) => void } = {}) {
+export async function analyzeMealPhoto(db: Db, user: User, file: Buffer, opts: { wait?: number; onLate?: (a: Analysis) => void; input?: AnalyzeOptions } = {}) {
+  const input = analyzeOptionsSchema.parse(opts.input ?? {})
+  if (!input.previous) return startAnalysis(db, user, file, input, opts)
+  const key = JSON.stringify([user.id, input])
+  const running = looking.get(key)
+  if (running) return running
+  const p = startAnalysis(db, user, file, input, { ...opts, onEnd: () => looking.delete(key) })
+  looking.set(key, p)
+  p.catch(() => looking.delete(key))
+  return p
+}
+
+const sameName = (a: string, b: string) => a.toLowerCase().replace(/\s+/g, ' ').trim() === b.toLowerCase().replace(/\s+/g, ' ').trim()
+
+async function startAnalysis(db: Db, user: User, file: Buffer, input: z.infer<typeof analyzeOptionsSchema>, opts: { wait?: number; onLate?: (a: Analysis) => void; onEnd?: () => void }) {
   const provider = providerFor((await loadAiConfig(db)).cfg, user.id)
   if (!provider) throw new HttpError(503, 'ai_disabled', 'Photo analysis is not set up on this server. Add the foods manually.')
   if (provider.thirdParty && !user.settings.aiPhotoConsent)
     throw new HttpError(412, 'consent_required', 'This server sends photos to an external AI provider. Confirm in Settings before using photo analysis.')
   await purgeExpiredPhotos(db).catch(() => {})
+  const before = input.previous ? await getAnalysis(db, user.id, input.previous) : null
+  if (before && before.status !== 'done') throw new HttpError(409, 'not_refinable', 'This analysis can no longer be corrected')
+  const earlier = before?.result as StoredResult | undefined
+  // every correction so far counts, the newest last; a long history drops its oldest part
+  const note = [earlier?.note, input.note].filter(Boolean).join('\n').slice(-1500) || null
+  const ownOnly = input.ownOnly ?? !!user.settings.aiOwnFoodsOnly
+  const fixed = [...input.kept.map((k) => k.name), ...input.removed]
+  const isFixed = (c: { name: string }) => fixed.some((s) => sameName(s, c.name))
+  // kept with the analysis, so a page opened later (a slow model) can put the whole list together
+  const kept = await Promise.all(input.kept.map(async (k) => ({ ...k, match: k.foodId ? await getFood(db, user.id, k.foodId).then((f) => matchDto(foodDto(f)), () => null) : null })))
+  const asked: StoredResult = { note, weight: input.weight ?? null, refines: input.previous ?? null, kept, removed: input.removed, ownOnly }
+  const prompt = photoPrompt(user.locale, { note, settled: fixed, previous: earlier?.candidates?.filter((c) => !isFixed(c)) })
 
   const jpeg = await processMealPhoto(file, config().MAX_UPLOAD_MB * 1048576)
   const id = crypto.randomUUID()
@@ -214,14 +339,14 @@ export async function analyzeMealPhoto(db: Db, user: User, file: Buffer, opts: {
   }
   const [pending] = await db
     .insert(aiAnalyses)
-    .values({ id, userId: user.id, provider: provider.id, model: provider.model, status: 'pending', imagePath, imageExpiresAt: imagePath ? new Date(Date.now() + retention * 86_400_000) : null })
+    .values({ id, userId: user.id, provider: provider.id, model: provider.model, status: 'pending', result: asked, imagePath, imageExpiresAt: imagePath ? new Date(Date.now() + retention * 86_400_000) : null })
     .returning()
 
   running.set(id, cancel)
   const job = (async () => {
     let parsed
     try {
-      parsed = parseAnalysis(await provider.analyze(jpeg.toString('base64'), signal, user.locale))
+      parsed = parseAnalysis(await provider.analyze(jpeg.toString('base64'), signal, user.locale, { kind: 'photo', prompt, schema: analysisJsonSchema }))
     } catch (e) {
       const message = e instanceof AiProviderError ? e.message : (e as Error).message
       const code = e instanceof AiProviderError ? `ai_${e.kind}` : 'ai_bad_response'
@@ -232,18 +357,38 @@ export async function analyzeMealPhoto(db: Db, user: User, file: Buffer, opts: {
     }
     const candidates: CandidateWithMatches[] = []
     try {
-      for (const c of dedupe(parsed.foods)) candidates.push({ ...c, matches: (await matchCandidate(db, user.id, c)).map((f) => matchDto(foodDto(f))) })
+      const found = dedupe(parsed.foods).filter((c) => !isFixed(c))
+      if (input.weight) {
+        // foods the person already weighed or corrected keep their amount: the rest shares what is left
+        const left = input.weight - input.kept.reduce((a, k) => a + (k.grams ?? 0), 0)
+        const grams = scaleGrams(found.map((c) => c.estimatedGrams), left)
+        if (grams) {
+          found.forEach((c, i) => (c.estimatedGrams = grams[i]))
+          asked.scaled = true
+        }
+      }
+      for (const c of found) candidates.push({ ...c, matches: (await matchCandidate(db, user.id, c, { locale: user.locale, ownOnly })).map((f) => matchDto(foodDto(f))) })
+      const missing = candidates.filter((c) => !c.matches.length)
+      if (ownOnly && missing.length) {
+        // without an answer the food stays without a match, and the page offers to ask again
+        const signal = AbortSignal.any([cancel.signal, AbortSignal.timeout(Math.min(timeoutFor(provider.id), ESTIMATE_TIMEOUT_MS))])
+        const estimates = await estimateFoods(provider, user.locale, missing.map((c) => ({ name: c.name, grams: c.estimatedGrams })), signal).catch(() => [])
+        missing.forEach((c, i) => (c.estimate = estimates[i] ?? null))
+      }
     } catch (e) {
       // the catalogue failed us, not the model: still a finished, failed analysis, not a stuck one
       const [row] = await db.update(aiAnalyses).set({ status: 'failed', error: 'Could not look up the foods' }).where(and(eq(aiAnalyses.id, id), eq(aiAnalyses.status, 'pending'))).returning()
       console.error('photo matching:', (e as Error).message)
       return { row, error: new HttpError(500, 'internal', 'Something went wrong', { analysisId: id }) }
     }
-    const result = { isFood: parsed.isFood, uncertainties: parsed.uncertainties, candidates }
+    const result: StoredResult = { ...asked, isFood: parsed.isFood, uncertainties: parsed.uncertainties, candidates }
     // a user who discarded it while it was running keeps it discarded
     const [row] = await db.update(aiAnalyses).set({ status: 'done', result }).where(and(eq(aiAnalyses.id, id), eq(aiAnalyses.status, 'pending'))).returning()
     return { row: row ?? pending, error: null }
-  })().finally(() => running.delete(id))
+  })().finally(() => {
+    running.delete(id)
+    opts.onEnd?.()
+  })
 
   let timer: ReturnType<typeof setTimeout> | undefined
   const settled = await Promise.race([job, new Promise<null>((r) => (timer = setTimeout(() => r(null), opts.wait ?? config().AI_INLINE_WAIT_MS)))])
@@ -268,7 +413,7 @@ export async function getAnalysis(db: Db, userId: string, id: string): Promise<A
   if (!z.uuid().safeParse(id).success) throw notFound('analysis')
   const [a] = await db.select().from(aiAnalyses).where(and(eq(aiAnalyses.id, id), eq(aiAnalyses.userId, userId))).limit(1)
   if (!a) throw notFound('analysis')
-  if (a.status === 'pending' && Date.now() - a.createdAt.getTime() > timeoutFor(a.provider) + 60_000) {
+  if (a.status === 'pending' && Date.now() - a.createdAt.getTime() > timeoutFor(a.provider) + ESTIMATE_TIMEOUT_MS + 60_000) {
     const [row] = await db.update(aiAnalyses).set({ status: 'failed', error: 'The analysis was interrupted. Try the photo again.' }).where(and(eq(aiAnalyses.id, a.id), eq(aiAnalyses.status, 'pending'))).returning()
     return row ?? (await db.select().from(aiAnalyses).where(eq(aiAnalyses.id, a.id)))[0]
   }
@@ -287,22 +432,32 @@ export const confirmSchema = z.object({
       ]),
     )
     .min(1)
-    .max(20),
+    // the model may name 20 foods, and the person adds what it missed
+    .max(40),
 })
 
 /** The user-reviewed result becomes diary entries, flagged as estimated. */
 export async function confirmAnalysis(db: Db, user: User, id: string, input: z.infer<typeof confirmSchema>) {
   const a = await getAnalysis(db, user.id, id)
   if (a.status !== 'done') throw new HttpError(409, 'not_confirmable', a.status === 'confirmed' ? 'This analysis was already saved' : 'This analysis cannot be saved')
-  const entries = []
-  for (const item of input.items) {
-    const e =
-      'foodId' in item
-        ? await addEntry(db, user, { date: input.date, mealSlot: input.mealSlot, foodId: item.foodId, amount: item.amount, unit: item.unit, sourceKind: 'ai_photo', estimated: true, aiAnalysisId: a.id })
-        : await addEntry(db, user, { date: input.date, mealSlot: input.mealSlot, custom: item.custom, amount: 1, unit: 'serving', sourceKind: 'ai_photo', estimated: true, aiAnalysisId: a.id })
-    entries.push(entryDto(e))
+  // taken before anything is written, so a double tap cannot log the meal twice
+  const [taken] = await db.update(aiAnalyses).set({ status: 'confirmed', confirmedAt: new Date() }).where(and(eq(aiAnalyses.id, a.id), eq(aiAnalyses.status, 'done'))).returning({ id: aiAnalyses.id })
+  if (!taken) throw new HttpError(409, 'not_confirmable', 'This analysis was already saved')
+  const entries: ReturnType<typeof entryDto>[] = []
+  try {
+    for (const item of input.items) {
+      const e =
+        'foodId' in item
+          ? await addEntry(db, user, { date: input.date, mealSlot: input.mealSlot, foodId: item.foodId, amount: item.amount, unit: item.unit, sourceKind: 'ai_photo', estimated: true, aiAnalysisId: a.id })
+          : await addEntry(db, user, { date: input.date, mealSlot: input.mealSlot, custom: item.custom, amount: 1, unit: 'serving', sourceKind: 'ai_photo', estimated: true, aiAnalysisId: a.id })
+      entries.push(entryDto(e))
+    }
+  } catch (e) {
+    // one food could not be saved: none of the meal stays, so saving again does not double the rest
+    for (const x of entries) await deleteEntry(db, user.id, x.id)
+    await db.update(aiAnalyses).set({ status: 'done', confirmedAt: null }).where(eq(aiAnalyses.id, a.id))
+    throw e
   }
-  await db.update(aiAnalyses).set({ status: 'confirmed', confirmedAt: new Date() }).where(eq(aiAnalyses.id, a.id))
   return entries
 }
 

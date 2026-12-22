@@ -56,7 +56,8 @@ claude -p "<what to look for>" --tools Read --allowedTools Read --restricted
 ```
 
 in that folder: Claude Code may only read, only in that folder, without your own settings, hooks
-or MCP servers, and keeps no session. The folder is deleted afterwards. The bridge only answers
+or MCP servers, and keeps no session. A note you add to the photo is part of that text, so a bridge from an
+earlier version works with it too. The folder is deleted afterwards. The bridge only answers
 requests that carry the secret, takes at most two photos at a time, and has no other function.
 
 Options (environment): `CLAUDE_CODE_BRIDGE_PORT` (8788), `CLAUDE_CODE_BIN` (`claude`),

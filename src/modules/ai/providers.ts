@@ -20,8 +20,9 @@ export interface VisionProvider {
   /** Images leave the user's server. The UI must say so and ask for consent. */
   thirdParty: boolean
   /**
-   * a meal photo by default; `task` asks something else of the same model: a nutrition label on
-   * a photo, or (kind 'text', with an empty image) a question that needs no picture at all
+   * a meal photo by default; `task` brings its own prompt: a meal photo with the person's note
+   * (kind 'photo'), a nutrition label on a photo, or (kind 'text', with an empty image) a question
+   * that needs no picture at all
    */
   analyze(jpegBase64: string, signal: AbortSignal, locale?: string, task?: VisionTask): Promise<unknown>
   ping(signal: AbortSignal): Promise<boolean>
@@ -30,7 +31,7 @@ export interface VisionProvider {
 }
 
 export interface VisionTask {
-  kind: 'label' | 'text'
+  kind: 'photo' | 'label' | 'text'
   prompt: string
   schema: object
 }
@@ -71,6 +72,16 @@ async function send(url: string, body: unknown, signal: AbortSignal, headers: Re
 
 async function post(url: string, body: unknown, signal: AbortSignal, headers: Record<string, string> = {}) {
   return (await send(url, body, signal, headers)).json() as Promise<Record<string, unknown>>
+}
+
+/**
+ * The text of a chat answer. Usually a string; some servers send a list of parts instead (Mistral's
+ * reasoning models: what they thought, then the answer). Only the text parts are the answer.
+ */
+export function messageText(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return content.map((p: { type?: unknown; text?: unknown } | null) => (p?.type === 'text' && typeof p.text === 'string' ? p.text : '')).join('')
 }
 
 /** Where photos go. From the environment, or set by the admin in the app (which then wins). */
@@ -128,11 +139,14 @@ function ollama(c: AiConfig): VisionProvider {
     model: c.ollamaModel,
     thirdParty: c.thirdParty,
     async analyze(img, signal, locale = 'en', task) {
+      const prompt = task?.prompt ?? promptFor(locale)
+      // a long note and the earlier answer need more room; otherwise the model stays loaded as it is
+      const room = prompt.length > 4500 ? 8192 : 4096
       // Streamed: a vision model on a small CPU can need several minutes, and a single
       // unstreamed answer would run into Node's 5-minute wait for response headers.
       const res = await send(
         `${base}/api/chat`,
-        { model: c.ollamaModel, stream: true, format: task?.schema ?? analysisJsonSchema, options: { temperature: 0, num_ctx: 4096 }, messages: [{ role: 'user', content: task?.prompt ?? promptFor(locale), ...(img ? { images: [img] } : {}) }] },
+        { model: c.ollamaModel, stream: true, format: task?.schema ?? analysisJsonSchema, options: { temperature: 0, num_ctx: room }, messages: [{ role: 'user', content: prompt, ...(img ? { images: [img] } : {}) }] },
         signal,
       )
       let out = ''
@@ -207,9 +221,9 @@ function openaiCompatible(c: AiConfig): VisionProvider {
         signal,
         headers,
       )
-      const choice = (r.choices as { message?: { content?: string } }[] | undefined)?.[0]
-      if (!choice?.message?.content) throw new AiProviderError('bad_response', 'The provider returned no message')
-      return choice.message.content
+      const text = messageText((r.choices as { message?: { content?: unknown } }[] | undefined)?.[0]?.message?.content)
+      if (!text.trim()) throw new AiProviderError('bad_response', 'The provider returned no message')
+      return text
     },
     async ping(signal) {
       if (!base) return false
@@ -313,7 +327,7 @@ function fit(v: unknown): unknown {
   if (!Array.isArray(a.foods)) return v
   return {
     ...a,
-    foods: a.foods.slice(0, 12).map((f) => {
+    foods: a.foods.slice(0, 20).map((f) => {
       const x = f as Record<string, unknown>
       return { ...x, name: cut(x.name, 120), label: cut(x.label, 120), searchTerms: Array.isArray(x.searchTerms) ? x.searchTerms.slice(0, 5).map((t) => cut(t, 80)) : x.searchTerms, portionDescription: cut(x.portionDescription, 160), notes: cut(x.notes, 300) }
     }),
@@ -349,7 +363,7 @@ export function claudeCode(c: AiConfig): VisionProvider {
       }
       const data = (await res.json().catch(() => null)) as { output?: unknown } | null
       if (!res.ok || !data || data.output == null) throw fail(data, res.status)
-      return task ? data.output : fit(data.output)
+      return task && task.kind !== 'photo' ? data.output : fit(data.output)
     },
     async diagnose(signal) {
       try {
@@ -382,6 +396,9 @@ export function usesClaudeCode(c: AiConfig, userId: string): boolean {
   return c.claudeCodeUserId === userId || (c.claudeCodeUserIds ?? []).includes(userId)
 }
 
+/** the last quoted block of a prompt: what the person wrote */
+const quotedLast = (prompt: string) => prompt.split('"""').at(-2)?.trim() ?? ''
+
 /** A fixed answer for tests and demos. Says it is a mock in its uncertainties. */
 function mock(): VisionProvider {
   return {
@@ -389,7 +406,11 @@ function mock(): VisionProvider {
     model: 'mock-vision',
     thirdParty: false,
     async analyze(_img, _signal, _locale, task) {
-      if (task?.kind === 'text')
+      if (task?.kind === 'text') {
+        // "120 g butter" on every line: the estimate for foods from a photo, two kcal a gram
+        const lines = quotedLast(task.prompt).split('\n').map((l) => /^(?:([\d.]+) g )?(.+)$/.exec(l))
+        if (/^[\d.]+ g /.test(lines[0]?.[0] ?? '') && lines.every(Boolean))
+          return { isFood: true, foods: lines.map((m) => ({ name: m![2], label: m![2], searchTerms: [], estimatedGrams: Number(m![1] ?? 100), energy: Number(m![1] ?? 100) * 2, protein: 1, carbohydrate: 10, fat: 5, confidence: 'low' })) }
         return {
           isFood: true,
           foods: [
@@ -397,13 +418,20 @@ function mock(): VisionProvider {
             { name: 'dragon fruit smoothie bowl', label: 'Smoothie bowl', searchTerms: [], estimatedGrams: 350, energy: 310, protein: 6, carbohydrate: 58, fat: 5, confidence: 'low' },
           ],
         }
+      }
       if (task?.kind === 'label')
         return { isLabel: true, productName: 'Protein bar', brand: 'Mock', per: '100g', servingSize: 45, energyKcal: 380, energyKj: null, fat: 12, saturatedFat: 5, carbohydrate: 32, sugars: 4, fibre: 9, protein: 33, salt: 0.5, sodium: null }
+      // enough of a note for the tests: "no banana", "with butter", "dragon fruit", "fail"
+      const note = task?.prompt.includes('The note:') ? quotedLast(task.prompt).toLowerCase() : ''
+      if (/\bfail\b/.test(note)) throw new AiProviderError('unavailable', 'The mock provider was asked to fail')
+      const extra = (name: string, estimatedGrams: number) => ({ name, searchTerms: [], estimatedGrams, portionDescription: null, confidence: 'medium', notes: null })
       return {
         isFood: true,
         foods: [
           { name: 'rolled oats', searchTerms: ['oats rolled', 'oatmeal'], estimatedGrams: 60, portionDescription: 'a bowl of oats', confidence: 'high', notes: null },
-          { name: 'banana', searchTerms: ['bananas raw'], estimatedGrams: 110, portionDescription: 'one medium banana, sliced', confidence: 'medium', notes: null },
+          ...(note.includes('no banana') ? [] : [{ name: 'banana', searchTerms: ['bananas raw'], estimatedGrams: 110, portionDescription: 'one medium banana, sliced', confidence: 'medium', notes: null }]),
+          ...(note.includes('butter') ? [extra('butter', 10)] : []),
+          ...(note.includes('dragon fruit') ? [extra('dragon fruit smoothie bowl', 100)] : []),
         ],
         uncertainties: ['Mock provider: this answer is canned and does not look at the photo.', 'Milk or water in the oats cannot be seen.'],
       }

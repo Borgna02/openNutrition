@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation'
 import { useState, useSyncExternalStore } from 'react'
 import { useApp } from './AppProvider'
 import { FoodPicker } from './FoodPicker'
+import { OwnFoodsSwitch } from './OwnFoodsSwitch'
 import { sheetFoodFromFood } from './FoodSheet'
 import Icon from './Icon'
 import { NumberInput, Sheet, toast, errorText } from './ui'
@@ -64,6 +65,8 @@ function DescribeBody({ onClose, date, meal }: { onClose: () => void; date: stri
   const [placing, setPlacing] = useState<Item | null>(null)
   // was the list in front of the person worked out by the AI? Then every amount is a guess.
   const [byAi, setByAi] = useState(false)
+  // was that list matched with the person's own foods only?
+  const [ownOnly, setOwnOnly] = useState(false)
   const status = useApi<{ enabled: boolean; available: boolean; consentRequired: boolean }>('/api/v1/ai/status')
   const aiOn = !!status.data?.enabled && status.data.available && !status.data.consentRequired
   const canSpeak = useSyncExternalStore(() => () => {}, () => !!speechCtor(), () => false)
@@ -100,9 +103,11 @@ function DescribeBody({ onClose, date, meal }: { onClose: () => void; date: stri
       return
     }
     setBusy(true)
+    const own = aiOn && !!user.settings.aiOwnFoodsOnly
     try {
-      const r = await api<{ items: Omit<Item, 'key' | 'on'>[]; ai?: boolean; aiError?: string | null }>('/api/v1/foods/describe', { body: { text, ai: aiOn } })
+      const r = await api<{ items: Omit<Item, 'key' | 'on'>[]; ai?: boolean; aiError?: string | null }>('/api/v1/foods/describe', { body: { text, ai: aiOn, ownOnly: own } })
       setByAi(!!r.ai)
+      setOwnOnly(own)
       if (aiOn && !r.ai) toast(t('describe.aiFailed'), true)
       setItems(r.items.map((i) => ({ ...i, key: uuid(), on: !!i.food || !!i.estimate, amount: i.amount ?? (i.food ? defaultAmount(sheetFoodFromFood(i.food).basis, imperial).amount : null), unit: i.food && i.amount === null ? defaultAmount(sheetFoodFromFood(i.food).basis, imperial).unit : i.unit })))
     } catch (e) {
@@ -166,6 +171,7 @@ function DescribeBody({ onClose, date, meal }: { onClose: () => void; date: stri
         <button className="btn tinted" disabled={busy || text.trim().length < 2} onClick={() => void find()}>{busy && !items ? t(aiOn ? 'describe.thinking' : 'common.loading') : t(aiOn ? 'describe.findAi' : 'describe.find')}</button>
       </div>
       <p className="small muted mt-2">{t(aiOn ? 'describe.hintAi' : 'describe.hint')}</p>
+      {aiOn && <div className="sect-b !bg-surface mt-2"><OwnFoodsSwitch /></div>}
       {!items && (
         <div className="flex items-center gap-2 mt-2">
           <span className="small muted flex-1">{t('describe.pasteHint')}</span>
@@ -197,7 +203,7 @@ function DescribeBody({ onClose, date, meal }: { onClose: () => void; date: stri
                   <input type="checkbox" checked={i.on} onChange={(e) => set(i.key, { on: e.target.checked })} aria-label={i.estimate.name} />
                   <span className="min-w-0">
                     <span className="block truncate">{i.estimate.name}</span>
-                    <span className="block small muted truncate">{t(i.pasted ? 'describe.pasted' : 'describe.estimate')}{i.estimate.grams ? ` · ${fmt.num(i.estimate.grams, 0)} g` : ''}</span>
+                    <span className="block small muted truncate">{t(i.pasted ? 'describe.pasted' : ownOnly ? 'describe.estimateOwn' : 'describe.estimate')}{i.estimate.grams ? ` · ${fmt.num(i.estimate.grams, 0)} g` : ''}</span>
                   </span>
                   <span className="desc-amt">
                     <button className="btn tinted xs" onClick={() => setPlacing(i)}>{t('recipe.find')}</button>

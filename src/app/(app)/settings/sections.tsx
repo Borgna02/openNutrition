@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useApp } from '@/components/AppProvider'
 import Icon from '@/components/Icon'
+import { OwnFoodsSwitch } from '@/components/OwnFoodsSwitch'
 import { SwipeRow } from '@/components/SwipeRow'
 import { ImportPage } from './ImportPage'
 import { Invites } from './Invites'
@@ -754,6 +755,7 @@ function PhotosPage() {
             <span className="lrow-m"><span className="lrow-t">{t('settings.aiConsent')}</span><span className="lrow-s">{t('settings.aiConsentHint')}</span></span>
             <Switch checked={user.settings.aiPhotoConsent} onChange={(v) => patch({ settings: { aiPhotoConsent: v } })} label={t('settings.aiConsent')} />
           </div>
+          <OwnFoodsSwitch icon={<span className="lrow-i" style={{ '--tint': 'var(--green)' } as React.CSSProperties}><Icon name="list" /></span>} />
           <SelectRow icon="clock" tint="var(--grey)" title={t('settings.retention')} value={user.settings.photoRetentionDays} onChange={(d) => patch({ settings: { photoRetentionDays: d } })} options={[0, 1, 7, 30].map((d) => ({ value: d, label: t(`settings.retention.${d}` as MessageKey) }))} />
         </div>
         <div className="sect-f">{s.data?.thirdParty ? t('photo.thirdParty', { provider: s.data.provider, model: s.data.model ?? '' }) : user.settings.photoRetentionDays ? t('photo.retention.days', { n: user.settings.photoRetentionDays }) : t('photo.retention.none')}</div>
