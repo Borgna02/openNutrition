@@ -14,7 +14,7 @@ import { POST as add } from '@/app/api/v1/diary/entries/route'
 import { POST as addWeight } from '@/app/api/v1/body-weights/route'
 import { PATCH as patchMe } from '@/app/api/v1/me/route'
 import { PUT as putTargets } from '@/app/api/v1/me/targets/route'
-import { pairCodes } from '@/db/schema'
+import { fasts, pairCodes } from '@/db/schema'
 import { resetConfig } from '@/server/config'
 import { resetRateLimits } from '@/server/ratelimit'
 import { fastingSummary, redeemPairCode } from '@/modules/integration/service'
@@ -229,22 +229,28 @@ describe('summary.v1 extras', () => {
 
   it('fasting is left out while the timer is off, and sent as openGym reads it when on', async () => {
     expect('fasting' in (await read(D1, D3)).json).toBe(false)
-    const past = [{ start: '2026-11-02T20:00:00.000Z', end: '2026-11-03T12:00:00.000Z' }]
-    await call(patchMe, 'PATCH', '/x', { cookie: alice.cookie, body: { settings: { fasting: { enabled: true, goalHours: 16, startedAt: '2026-11-03T20:00:00.000Z', past } } } })
+    const past = { start: '2026-11-02T20:00:00.000Z', end: '2026-11-03T12:00:00.000Z' }
+    await call(patchMe, 'PATCH', '/x', { cookie: alice.cookie, body: { settings: { fasting: { enabled: true, goalHours: 16 } } } })
+    await h.db.insert(fasts).values({ userId: alice.id, startedAt: new Date(past.start), endedAt: new Date(past.end), goalHours: 16 })
     let f = (await read(D1, D3)).json.fasting
-    expect(f).toEqual({ enabled: true, goalHours: 16, startedAt: '2026-11-03T20:00:00.000Z', last: past[0] })
-    await call(patchMe, 'PATCH', '/x', { cookie: alice.cookie, body: { settings: { fasting: { enabled: true, goalHours: 16, startedAt: null, past } } } })
-    f = (await read(D1, D3)).json.fasting
     expect(f.startedAt).toBeNull()
+    expect(f.last).toEqual(past)
     expect(f.window).toEqual({ opensAt: '2026-11-03T12:00:00.000Z', closesAt: '2026-11-03T20:00:00.000Z' })
-    await call(patchMe, 'PATCH', '/x', { cookie: alice.cookie, body: { settings: { fasting: { enabled: false, goalHours: 16, startedAt: null, past } } } })
+    await h.db.insert(fasts).values({ userId: alice.id, startedAt: new Date('2026-11-03T20:00:00.000Z'), goalHours: 16 })
+    f = (await read(D1, D3)).json.fasting
+    expect(f).toEqual({ enabled: true, goalHours: 16, startedAt: '2026-11-03T20:00:00.000Z', last: past })
+    await call(patchMe, 'PATCH', '/x', { cookie: alice.cookie, body: { settings: { fasting: { enabled: false } } } })
     expect('fasting' in (await read(D1, D3)).json).toBe(false)
   })
 
-  it('fastingSummary: no window for a fast of a day or longer, none without a last fast', () => {
-    expect(fastingSummary({ enabled: true, goalHours: 36, startedAt: null, past: [{ start: '2026-11-01T00:00:00.000Z', end: '2026-11-02T12:00:00.000Z' }] })).not.toHaveProperty('window')
-    expect(fastingSummary({ enabled: true, goalHours: 16, startedAt: null, past: [] })).toEqual({ enabled: true, goalHours: 16, startedAt: null, last: null })
-    expect(fastingSummary(undefined)).toBeUndefined()
+  it('fastingSummary: no window for a fast of a day or longer or without a goal, none without a last fast', () => {
+    const last = { id: 'a', startedAt: '2026-11-01T00:00:00.000Z', endedAt: '2026-11-02T12:00:00.000Z', goalHours: 36, note: null, auto: false }
+    expect(fastingSummary({ enabled: true, goalHours: 36 }, null, last)).not.toHaveProperty('window')
+    expect(fastingSummary({ enabled: true, goalHours: null }, null, last)).not.toHaveProperty('window')
+    expect(fastingSummary({ enabled: true, goalHours: 16 }, null, null)).toEqual({ enabled: true, goalHours: 16, startedAt: null, last: null })
+    // the running fast's own goal, not the usual one
+    expect(fastingSummary({ enabled: true, goalHours: 16 }, { ...last, endedAt: null }, null)).toMatchObject({ goalHours: 36, startedAt: last.startedAt })
+    expect(fastingSummary(undefined, null, null)).toBeUndefined()
   })
 
   it('days[].fibre and targets.fibre: totals per day, the target only when one is set', async () => {

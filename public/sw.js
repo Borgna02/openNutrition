@@ -6,7 +6,7 @@
 // Writes are queued by the app itself (src/lib/client/outbox.ts), not here: iOS has no
 // background sync, so the page sends them when it is open and online again.
 // After sign-in the app asks the worker to warm the main screens, so they open offline too.
-const VERSION = 'on-v12'
+const VERSION = 'on-v13'
 const STATIC = `${VERSION}-static`
 const PAGES = `${VERSION}-pages`
 const API = `${VERSION}-api`
@@ -21,8 +21,9 @@ const READABLE_API = [
   /^\/api\/v1\/(meals|recipes)$/,
   /^\/api\/v1\/integration\/opengym\/training/,
   /^\/api\/v1\/ai\/status$/,
+  /^\/api\/v1\/fasts$/,
 ]
-const SCREENS = ['/', '/add', '/foods', '/stats', '/calendar', '/supplements', '/settings', '/photo', '/scan', '/checkin', '/nutrients', '/shopping']
+const SCREENS = ['/', '/add', '/foods', '/stats', '/calendar', '/supplements', '/settings', '/photo', '/scan', '/checkin', '/nutrients', '/shopping', '/fasting']
 // what every screen reads first: the account itself. The first visit asks for it before this
 // worker is in charge, so it is fetched once more here, or the app could not start offline.
 const WARM_API = ['/api/v1/me', '/api/v1/foods/recent', '/api/v1/foods/categories', '/api/v1/favourites']

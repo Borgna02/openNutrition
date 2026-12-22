@@ -21,6 +21,7 @@ import {
   dayNotes,
   bodyWeights,
   diaryEntries,
+  fasts,
   favouriteFoods,
   foods,
   invites,
@@ -42,6 +43,8 @@ import {
   userImports,
   passkeys,
 } from '@/db/schema'
+import { GOAL_MAX, GOAL_MIN } from '@/lib/fasting'
+import { applyLegacyFasting, legacyFasting, setRunningGoal } from '../fasting/service'
 import { config } from '@/server/config'
 import { HttpError } from '@/server/http'
 import { DUMMY_HASH, hashPassword, verifyPassword } from '@/server/password'
@@ -192,7 +195,16 @@ export const updateMeSchema = z.object({
       logReminder: z.object({ enabled: z.boolean(), time: z.string().regex(/^\d{2}:\d{2}$/) }).optional(),
       proteinNudge: z.object({ enabled: z.boolean(), time: z.string().regex(/^\d{2}:\d{2}$/) }).optional(),
       weighInReminder: z.object({ enabled: z.boolean(), time: z.string().regex(/^\d{2}:\d{2}$/) }).optional(),
-      fasting: z.object({ enabled: z.boolean(), goalHours: z.number().min(8).max(72), startedAt: z.iso.datetime().nullable(), past: z.array(z.object({ start: z.iso.datetime(), end: z.iso.datetime() })).max(14) }).optional(),
+      fasting: z
+        .object({
+          enabled: z.boolean(),
+          goalHours: z.number().min(GOAL_MIN).max(GOAL_MAX).nullable().optional(),
+          auto: z.boolean().optional(),
+          /** only sent by a tab from before the fasts table (applyLegacyFasting) */
+          startedAt: z.iso.datetime().nullable().optional(),
+          past: z.array(z.object({ start: z.iso.datetime(), end: z.iso.datetime() })).max(14).optional(),
+        })
+        .optional(),
       dayTargets: z.object({ enabled: z.boolean(), source: z.enum(['weekdays', 'opengym', 'custom']), weekdays: z.array(z.number().int().min(0).max(6)).max(7).transform((w) => [...new Set(w)]), extraKcal: z.number().int().min(50).max(1000), perDay: z.array(z.number().int().min(-1500).max(1500)).length(7).optional() }).optional(),
       checkIn: z.object({ kgPerWeek: z.number().min(-1.5).max(1).optional(), pctPerWeek: z.number().min(-1.5).max(1).optional(), paused: z.boolean().optional(), taper: z.boolean().optional() }).optional(),
       dayStartHour: z.number().int().min(0).max(6).optional(),
@@ -271,7 +283,21 @@ export const updateMeSchema = z.object({
 export async function updateMe(db: Db, user: User, input: z.infer<typeof updateMeSchema>): Promise<User> {
   const ids = input.settings?.mealSlots?.map((s) => s.id)
   if (ids && new Set(ids).size !== ids.length) throw new HttpError(400, 'duplicate_slot', 'Meal slot ids must be unique')
-  let settings = input.settings ? { ...user.settings, ...input.settings } : user.settings
+  const { fasting, ...plain } = input.settings ?? {}
+  let settings: UserSettings = input.settings ? { ...user.settings, ...plain } : user.settings
+  let legacy: Awaited<ReturnType<typeof legacyFasting>> | null = null
+  if (fasting) {
+    // the fasts live in their own table: startedAt and past from an old tab go there, never back into the settings
+    const { startedAt, past, ...conf } = fasting
+    const was = user.settings.fasting
+    if (startedAt !== undefined || past !== undefined) {
+      await applyLegacyFasting(db, user, fasting)
+      legacy = await legacyFasting(db, user.id)
+    }
+    const next = { goalHours: 16, ...was, ...conf }
+    if (was && next.goalHours !== was.goalHours) await setRunningGoal(db, user.id, next.goalHours)
+    settings = { ...settings, fasting: next }
+  }
   if (input.locale && input.locale !== user.locale && !input.settings?.mealSlots)
     settings = { ...settings, mealSlots: localizeSlots(settings.mealSlots, user.locale, input.locale) }
   const { settings: _s, ...rest } = input
@@ -280,7 +306,7 @@ export async function updateMe(db: Db, user: User, input: z.infer<typeof updateM
     .set({ ...rest, settings, updatedAt: new Date() })
     .where(eq(users.id, user.id))
     .returning()
-  return u
+  return legacy && u.settings.fasting ? { ...u, settings: { ...u.settings, fasting: { ...u.settings.fasting, ...legacy } } } : u
 }
 
 export const changePasswordSchema = z.object({ current: z.string().max(256).default(''), next: z.string().min(10).max(256) })
@@ -384,6 +410,7 @@ export async function exportUserData(db: Db, user: User) {
     supplements: mySupps.map((s) => ({ ...s, ingredients: suppIngr.filter((i) => i.supplementId === s.id) })),
     supplementStack: await db.select().from(userSupplements).where(eq(userSupplements.userId, uid)),
     supplementIntakes: await db.select().from(supplementIntakes).where(eq(supplementIntakes.userId, uid)).orderBy(supplementIntakes.date),
+    fasts: (await db.select().from(fasts).where(eq(fasts.userId, uid)).orderBy(fasts.startedAt)).map(({ userId: _u, ...f }) => f),
     bodyWeights: await db.select().from(bodyWeights).where(eq(bodyWeights.userId, uid)).orderBy(bodyWeights.date),
     dayNotes: await db.select().from(dayNotes).where(eq(dayNotes.userId, uid)).orderBy(dayNotes.date),
     bodyMeasurements: await db.select().from(bodyMeasurements).where(eq(bodyMeasurements.userId, uid)).orderBy(bodyMeasurements.date),

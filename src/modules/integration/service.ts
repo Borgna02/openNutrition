@@ -13,6 +13,8 @@ import { history, listMeasurements } from '../analytics/service'
 import { training } from './opengym'
 import { liftTrends, proteinFeedings } from '@/lib/training'
 import { DRINKS_SLOT } from '../diary/service'
+import { listFasts } from '../fasting/service'
+import type { Fast } from '@/lib/fasting'
 import { DEVICE_SCOPE, isDeviceCode } from '../account/deviceCode'
 
 export const SCOPES = {
@@ -178,24 +180,23 @@ async function proteinMealsByDay(db: Db, user: User, from: string, to: string, t
 /**
  * The fasting timer for linked apps, or undefined when it is off: the goal, the running fast, the
  * last one and, when no fast runs, the eating window it leaves (end of the last fast plus 24 minus
- * the goal hours). Start and goal only: nothing about food.
+ * the goal hours). Start and goal only: nothing about food. The goal is the running fast's own;
+ * null without one, which openGym (it takes 8 to 72 hours) reads as nothing to show.
  */
-export function fastingSummary(f: User['settings']['fasting']) {
+export function fastingSummary(f: User['settings']['fasting'], running: Fast | null, last: Fast | null) {
   if (!f?.enabled) return undefined
-  const last = f.past[0] ?? null
+  const goalHours = running ? running.goalHours : f.goalHours
   let window: { opensAt: string; closesAt: string } | undefined
-  if (!f.startedAt && last && f.goalHours < 24) {
-    const end = Date.parse(last.end)
-    if (Number.isFinite(end)) window = { opensAt: new Date(end).toISOString(), closesAt: new Date(end + (24 - f.goalHours) * 3_600_000).toISOString() }
-  }
-  return { enabled: true, goalHours: f.goalHours, startedAt: f.startedAt ?? null, last: last ? { start: last.start, end: last.end } : null, ...(window ? { window } : {}) }
+  if (!running && last?.endedAt && goalHours !== null && goalHours < 24) window = { opensAt: last.endedAt, closesAt: new Date(Date.parse(last.endedAt) + (24 - goalHours) * 3_600_000).toISOString() }
+  return { enabled: true, goalHours, startedAt: running?.startedAt ?? null, last: last ? { start: last.startedAt, end: last.endedAt } : null, ...(window ? { window } : {}) }
 }
 
 /** Contract v1 of the shareable summary. Additive changes only; breaking changes get /api/v2. */
 export async function summaryV1(db: Db, user: User, from: string, to: string) {
   const h = await history(db, user, from, to)
   const pm = await proteinMealsByDay(db, user, from, to, new Map(h.days.map((d) => [d.date, d.targets?.protein ?? null])))
-  const fasting = fastingSummary(user.settings.fasting)
+  const timer = user.settings.fasting?.enabled ? await listFasts(db, user, { limit: 1 }) : null
+  const fasting = fastingSummary(user.settings.fasting, timer?.running ?? null, timer?.items[0] ?? null)
   return {
     schema: 'opennutrition.summary.v1',
     subject: { id: user.id },

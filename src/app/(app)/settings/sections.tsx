@@ -17,6 +17,7 @@ import { PhoneBackup } from './PhoneBackup'
 import { LookPage, NotificationsPage, TodaySettingsPage, StatsSettingsPage } from './personal'
 import { usePatchMe } from './usePatchMe'
 import { PlanPage } from './plan'
+import { FastingSettings } from './fasting'
 import { countryCodes } from '@/lib/offCountry'
 import { NumberInput, Row, Section, Segmented, SelectRow, Sheet, Stepper, Switch, toast, errorText } from '@/components/ui'
 import { LOCALES } from '@/i18n'
@@ -40,6 +41,7 @@ export const PAGES = {
   targets: { title: 'settings.targets', icon: 'target', tint: 'var(--green)' },
   rings: { title: 'rings.title', icon: 'circle', tint: 'var(--rc-coral)' },
   drinks: { title: 'drinks.title', icon: 'glass', tint: 'var(--rc-sky)' },
+  fasting: { title: 'fast.title', icon: 'moon', tint: 'var(--purple)' },
   notifications: { title: 'notif.title', icon: 'bell', tint: 'var(--red)' },
   meals: { title: 'settings.meals', icon: 'utensils', tint: 'var(--orange)' },
   plan: { title: 'mplan.title', icon: 'calendar', tint: 'var(--green)', parent: 'meals' },
@@ -69,6 +71,8 @@ export function SettingsPageBody({ page }: { page: PageId }) {
       return <RingsPage />
     case 'drinks':
       return <DrinksPage />
+    case 'fasting':
+      return <FastingSettings />
     case 'meals':
       return <MealsPage />
     case 'plan':
@@ -517,8 +521,7 @@ function RingsPage() {
 // ------------------------------------------------------------------- drinks --
 
 function DrinksPage() {
-  const { t, fmt, user } = useApp()
-  const patch = usePatchMe()
+  const { t, fmt } = useApp()
   const targets = useApi<TargetsResp>('/api/v1/me/targets')
   const cur = targets.data?.base ?? targets.data?.current ?? null
   const [goal, setGoal] = useState<number | null>(null)
@@ -552,27 +555,6 @@ function DrinksPage() {
       {/* the water reminder and every other push moved to Settings, Notifications (2026-11-17) */}
       <Section title={t('drinks.reminders')}>
         <SettingsLink id="notifications" subtitle={t('notif.movedSub')} />
-      </Section>
-
-      <Section title={t('fast.title')}>
-        <div className="lrow">
-          <span className="lrow-i" style={{ '--tint': 'var(--purple)' } as React.CSSProperties}><Icon name="moon" /></span>
-          <span className="lrow-m"><span className="lrow-t">{t('fast.setting')}</span><span className="lrow-s">{t('fast.settingHint')}</span></span>
-          <Switch checked={!!user.settings.fasting?.enabled} onChange={(v) => patch({ settings: { fasting: { goalHours: 16, startedAt: null, past: [], ...user.settings.fasting, enabled: v } } })} label={t('fast.setting')} />
-        </div>
-        {user.settings.fasting?.enabled && (
-          <div className="lrow !block">
-            <p className="small muted">{t('fast.care')} <a className="text-acc-ink" href="https://findahelpline.com" target="_blank" rel="noreferrer noopener">{t('fast.careLink')}</a></p>
-          </div>
-        )}
-        {user.settings.fasting?.enabled && (
-          <div className="lrow !flex-wrap">
-            <span className="lrow-m"><span className="lrow-t">{t('fast.goal')}</span></span>
-            <div style={{ width: 230 }}>
-              <Segmented value={String(user.settings.fasting.goalHours)} onChange={(v) => patch({ settings: { fasting: { ...user.settings.fasting!, goalHours: Number(v) } } })} options={['12', '14', '16', '18', '20'].map((h) => ({ value: h, label: <span className="text-[0.8125rem]">{h} h</span> }))} />
-            </div>
-          </div>
-        )}
       </Section>
     </>
   )

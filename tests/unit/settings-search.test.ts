@@ -34,6 +34,10 @@ describe('search in settings', () => {
     expect(searchSettings('recipe', t(en), all).some((h) => h.href === '/settings/tutorials')).toBe(true)
     expect(searchSettings('anleitung', t(de), all)[0].href).toBe('/settings/tutorials')
   })
+  it('finds fasting on its own page, not under Drinks', () => {
+    expect(searchSettings('fasting', t(en), all)[0]).toMatchObject({ href: '/settings/fasting', key: 'fast.title' })
+    expect(searchSettings('fasten', t(de), all).every((h) => h.href === '/settings/fasting')).toBe(true)
+  })
   it('leaves out what this person cannot open', () => {
     expect(searchSettings('claude code', t(en), { local: false, admin: false })).toEqual([])
     expect(searchSettings('passkeys', t(en), { local: true, admin: true })).toEqual([])

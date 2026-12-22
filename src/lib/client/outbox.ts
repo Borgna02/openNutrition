@@ -4,6 +4,9 @@
 // (marked as pending), and sent when the connection is back. Every write carries an
 // Idempotency-Key from its first attempt, so a retry never logs anything twice.
 import { apiFetch } from './transport'
+import { localISO } from './format'
+import { QUEUED_HEADER } from './queuedHeader'
+import { breaksFast, type FastsAnswer } from '@/lib/fasting'
 import { nutrientsFor, sumNutrients } from '@/lib/nutrients/calc'
 import { VOLUME_UNITS } from '@/lib/nutrients/units'
 import type { NutrientMap } from '@/lib/nutrients/registry'
@@ -15,6 +18,8 @@ export type Preview =
   | { kind: 'duplicate'; id: string }
   | { kind: 'patch'; id: string; amount?: number; unit?: string; mealSlot?: string }
   | { kind: 'intake'; date: string; supplementId: string; time?: string }
+  | { kind: 'fast-start'; startedAt: string; endedAt: string | null; goalHours: number | null }
+  | { kind: 'fast-end'; endedAt: string }
 
 export interface Op {
   id: string
@@ -41,6 +46,8 @@ const QUEUEABLE: [string, RegExp][] = [
   ['POST', /^\/api\/v1\/intakes$/],
   ['DELETE', /^\/api\/v1\/intakes\/[^/]+$/],
   ['POST', /^\/api\/v1\/body-weights$/],
+  ['POST', /^\/api\/v1\/fasts$/],
+  ['POST', /^\/api\/v1\/fasts\/end(\?.*)?$/],
 ]
 export const queueable = (method: string, path: string) => QUEUEABLE.some(([m, r]) => m === method && r.test(path))
 
@@ -220,7 +227,28 @@ export function overlay(path: string, data: unknown): unknown {
   if (day) return overlayDay(data as Day)
   const stack = /^\/api\/v1\/stack\?date=(\d{4}-\d{2}-\d{2})/.exec(path)
   if (stack) return overlayStack(data as { items: StackItem[] }, stack[1])
+  if (/^\/api\/v1\/fasts(\?(?!.*\bbefore=).*)?$/.test(path)) return overlayFasts(data as FastsAnswer)
   return data
+}
+
+/** A fast started or ended offline, and food logged offline that ends an automatic one. */
+function overlayFasts(src: FastsAnswer): FastsAnswer {
+  let out = src
+  for (const op of ops) {
+    const p = op.preview
+    if (p?.kind === 'fast-start') {
+      const fast = { id: PENDING + op.id, startedAt: p.startedAt, endedAt: p.endedAt, goalHours: p.goalHours, note: null, auto: false }
+      if (p.endedAt) out = { ...out, items: [fast, ...out.items].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)) }
+      else if (!out.running) out = { ...out, running: fast, lastMealAt: null, ateAt: null }
+    } else if (p?.kind === 'fast-end' && out.running) {
+      out = { ...out, running: null, ateAt: null, items: [{ ...out.running, endedAt: p.endedAt }, ...out.items] }
+    } else if (p?.kind === 'entry' && p.date === localISO(new Date(op.at)) && breaksFast(p.nutrients.energy, p.mealSlot === 'drinks' || !!p.ml)) {
+      const at = new Date(op.at).toISOString()
+      if (out.running?.auto) out = { ...out, running: null, items: [{ ...out.running, endedAt: at }, ...out.items], lastMealAt: at }
+      else if (!out.running) out = { ...out, lastMealAt: at }
+    }
+  }
+  return out
 }
 
 function overlayDay(src: Day): Day {
@@ -362,7 +390,7 @@ async function send(): Promise<void> {
       try {
         res = await apiFetch(op.path, {
           method: op.method,
-          headers: { accept: 'application/json', 'idempotency-key': op.id, 'x-outbox-user': user ?? '', ...(op.body !== undefined ? { 'content-type': 'application/json' } : {}) },
+          headers: { accept: 'application/json', 'idempotency-key': op.id, 'x-outbox-user': user ?? '', [QUEUED_HEADER]: String(Math.max(0, Date.now() - op.at)), ...(op.body !== undefined ? { 'content-type': 'application/json' } : {}) },
           body: op.body !== undefined ? JSON.stringify(op.body) : undefined,
           credentials: 'same-origin',
           signal: AbortSignal.timeout(15000),

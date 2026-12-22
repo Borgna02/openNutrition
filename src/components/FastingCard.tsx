@@ -1,55 +1,124 @@
 'use client'
-// Intermittent fasting, kept simple: start, see how long, end. A push says when the goal is reached.
-import { useEffect, useState } from 'react'
+// The fasting timer: start (now, since the last meal, any time), see how long, end. On Today and on /fasting.
+// A push says when the goal is reached. The fasts live in /api/v1/fasts; the rules are in lib/fasting.ts.
+import Link from 'next/link'
+import { useEffect, useRef, useState } from 'react'
 import { useApp } from './AppProvider'
+import { FastSheet, fastError, fastsPath, useFastTime, type FastSheetMode } from './FastSheet'
 import Icon from './Icon'
-import { Bar, toast, errorText } from './ui'
-import { api } from '@/lib/client/api'
-import type { User } from '@/lib/client/types'
-import { intlLocale } from '@/i18n/locales'
+import { Bar, toast } from './ui'
+import { api, invalidate, useApi } from '@/lib/client/api'
+import { PENDING } from '@/lib/client/outbox'
+import { AUTO_MIN_H, clock, hoursBetween, HOUR, type Fast, type FastsAnswer } from '@/lib/fasting'
 
-export function FastingCard() {
-  const { t, user, setUser } = useApp()
-  const f = user.settings.fasting
+export function FastingCard({ page }: { page?: boolean }) {
+  const { t, fmt, user } = useApp()
+  const conf = user.settings.fasting
+  const at = useFastTime()
+  const data = useApi<FastsAnswer>(conf?.enabled || page ? fastsPath() : null)
   const [now, setNow] = useState(() => Date.now())
+  const [sheet, setSheet] = useState<FastSheetMode | null>(null)
+  const [busy, setBusy] = useState(false)
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 30_000)
     return () => clearInterval(id)
   }, [])
-  if (!f?.enabled) return null
-  const save = async (next: NonNullable<User['settings']['fasting']>) => {
+
+  const d = data.data
+  const running = d?.running ?? null
+  const sinceMeal = d?.lastMealAt ? hoursBetween(d.lastMealAt, now) : null
+  // automatic: the eight hours are over while this is on screen, so ask once for the fast it is now
+  const asked = useRef<string | null>(null)
+  const { reload } = data
+  useEffect(() => {
+    if (!conf?.auto || running || !d?.lastMealAt || sinceMeal === null || sinceMeal < AUTO_MIN_H || asked.current === d.lastMealAt) return
+    asked.current = d.lastMealAt
+    void reload()
+  }, [conf?.auto, running, d?.lastMealAt, sinceMeal, reload])
+
+  if (!conf?.enabled || !d) return null
+
+  async function start(startedAt?: string) {
+    if (busy) return
+    setBusy(true)
     try {
-      const r = await api<{ user: User }>('/api/v1/me', { method: 'PATCH', body: { settings: { fasting: next } } })
-      setUser(r.user)
+      await api('/api/v1/fasts', { hint: { name: t('fast.title') }, body: { goalHours: conf!.goalHours, ...(startedAt ? { startedAt } : {}) } })
+      invalidate('/api/v1/fasts')
+      setNow(Date.now())
     } catch (e) {
-      toast(errorText(e, t), true)
+      toast(fastError(e, t), true)
     }
+    setBusy(false)
   }
-  const hours = f.startedAt ? (now - Date.parse(f.startedAt)) / 3_600_000 : 0
-  const hm = (h: number) => `${Math.floor(h)}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`
-  const last = f.past[0]
+  async function end(f: Fast, endedAt?: string) {
+    if (busy) return
+    setBusy(true)
+    try {
+      const r = await api<{ fast?: Fast | null; queued?: boolean }>(fastsPath('/end'), { hint: { name: t('fast.title') }, body: { ...(f.id.startsWith(PENDING) ? {} : { id: f.id }), ...(endedAt ? { endedAt } : {}) } })
+      invalidate('/api/v1/fasts')
+      const done = r.fast
+      const h = clock(hoursBetween(f.startedAt, done?.endedAt ?? endedAt ?? Date.now()))
+      toast(
+        t('fast.ended', { h }),
+        false,
+        done
+          ? {
+              label: t('common.undo'),
+              run: () =>
+                void api(fastsPath('/' + done.id), { method: 'PATCH', body: { endedAt: null } })
+                  .then(() => invalidate('/api/v1/fasts'))
+                  .catch((e) => toast(fastError(e, t), true)),
+            }
+          : undefined,
+      )
+    } catch (e) {
+      toast(fastError(e, t), true)
+    }
+    setBusy(false)
+  }
+
+  const hours = running ? Math.max(0, hoursBetween(running.startedAt, now)) : 0
+  const goal = running?.goalHours ?? null
+  const last = d.items[0]
+  const saved = running && !running.id.startsWith(PENDING)
   return (
     <section className="card" aria-labelledby="fast-h">
       <div className="row-between">
         <h2 id="fast-h" className="h-ic !m-0"><Icon name="moon" />{t('fast.title')}</h2>
-        {f.startedAt ? (
-          <button className="btn tinted xs" onClick={() => void save({ ...f, startedAt: null, past: [{ start: f.startedAt!, end: new Date().toISOString() }, ...f.past].slice(0, 14) })}>{t('fast.end')}</button>
-        ) : (
-          <button className="btn tinted xs" onClick={() => void save({ ...f, startedAt: new Date().toISOString() })}>{t('fast.start')}</button>
-        )}
+        {!page && <Link href="/fasting" className="btn plain xs">{t('fast.history')}<Icon name="chevronRight" /></Link>}
+        {page && saved && <button type="button" className="btn plain xs" onClick={() => setSheet({ kind: 'edit', fast: running })}><Icon name="pencil" />{t('common.edit')}</button>}
       </div>
-      {f.startedAt ? (
+      {running ? (
         <>
           <div className="flex items-baseline gap-2 mt-2">
-            <span className="ov-big num">{hm(hours)}</span>
-            <span className="muted">{t('fast.of', { h: f.goalHours })}</span>
+            <span className="ov-big num">{clock(hours)}</span>
+            <span className="muted">{goal !== null ? t('fast.of', { h: fmt.num(goal, 1) }) : t('fast.noGoal')}</span>
           </div>
-          <div className="mt-2"><Bar value={Math.min(hours, f.goalHours)} max={f.goalHours} color="var(--indigo)" label={t('fast.title')} /></div>
-          <p className="small muted mt-1">{hours >= f.goalHours ? t('fast.done') : t('fast.until', { time: new Date(Date.parse(f.startedAt) + f.goalHours * 3_600_000).toLocaleTimeString(intlLocale(user.locale), { hour: '2-digit', minute: '2-digit' }) })}</p>
+          {goal !== null && <div className="mt-2"><Bar value={Math.min(hours, goal)} max={goal} color="var(--indigo)" label={t('fast.title')} /></div>}
+          <p className="small muted mt-1">
+            {t('fast.since', { time: at(running.startedAt) })} {goal === null ? '' : hours >= goal ? t('fast.done') : t('fast.until', { time: at(Date.parse(running.startedAt) + goal * HOUR) })}
+            {running.auto && ` ${t('fast.autoTag')}`}
+          </p>
+          <div className="flex flex-wrap gap-2 mt-3">
+            <button type="button" className="btn tinted sm" disabled={busy} onClick={() => void end(running)}>{t('fast.end')}</button>
+            {d.ateAt && <button type="button" className="btn sm" disabled={busy} onClick={() => void end(running, d.ateAt!)}>{t('fast.endAte', { time: at(d.ateAt) })}</button>}
+            <button type="button" className="btn sm" onClick={() => setSheet({ kind: 'end', fast: running })}>{t('fast.otherTime')}</button>
+          </div>
+          {d.ateAt && <p className="small muted mt-2">{t('fast.ate', { time: at(d.ateAt) })}</p>}
         </>
       ) : (
-        <p className="small muted mt-1">{last ? t('fast.last', { h: hm((Date.parse(last.end) - Date.parse(last.start)) / 3_600_000) }) : t('fast.idle')}</p>
+        <>
+          <p className="small muted mt-1">
+            {conf.auto && sinceMeal !== null && sinceMeal < AUTO_MIN_H ? t('fast.autoWait', { h: clock(sinceMeal), n: AUTO_MIN_H }) : last ? t('fast.last', { h: clock(hoursBetween(last.startedAt, last.endedAt!)) }) : t('fast.idle')}
+          </p>
+          <div className="flex flex-wrap gap-2 mt-3">
+            <button type="button" className="btn tinted sm" disabled={busy} onClick={() => void start()}>{t('fast.start')}</button>
+            {d.lastMealAt && <button type="button" className="btn sm" disabled={busy} onClick={() => void start(d.lastMealAt!)}>{t('fast.sinceMeal', { time: at(d.lastMealAt) })}</button>}
+            <button type="button" className="btn sm" onClick={() => setSheet({ kind: 'start' })}>{t('fast.otherTime')}</button>
+          </div>
+        </>
       )}
+      <FastSheet mode={sheet} onClose={() => setSheet(null)} onStart={start} onEnd={end} />
     </section>
   )
 }
