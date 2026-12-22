@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { swissNames } from '@/modules/sources/swiss'
+import { swissEdition, swissNames } from '@/modules/sources/swiss'
 import { foodName } from '@/lib/client/foodName'
 
 describe('Swiss database names in other languages', () => {
@@ -16,5 +16,12 @@ describe('Swiss database names in other languages', () => {
     expect(foodName(f, 'fr')).toBe('Poulet, blanc, cru')
     expect(foodName(f, 'es')).toBe('Pouletbrust, roh')
     expect(foodName({ name: 'Butter, NFS', source: 'usda' }, 'fr')).toBe('Butter')
+  })
+  it('says so when the workbook is not the German one (#114)', () => {
+    const sheet = (name: string, header: string[]) => [{ sheet: name, rows: [header] }]
+    expect(swissEdition(sheet('Generische Lebensmittel', ['ID', 'Name', 'Synonyme']))).toBeNull()
+    expect(swissEdition(sheet('Generic Foods', ['ID', 'Name', 'Synonyms']))).toMatch(/edition.*import:swiss-names/)
+    expect(swissEdition(sheet('Tabelle1', ['Foo']))).toMatch(/No sheet .*Tabelle1/)
+    expect(swissEdition([])).toMatch(/none/)
   })
 })
