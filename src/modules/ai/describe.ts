@@ -10,7 +10,7 @@ import { HttpError } from '@/server/http'
 import type { User } from '@/server/session'
 import { basisFromSnapshot, snapshotFromFood } from '../diary/snapshot'
 import { foodDto } from '../foods/service'
-import { AI_ERROR_STATUS, AiProviderError, providerFor } from './providers'
+import { AI_ERROR_STATUS, AiProviderError, providerFor, type VisionProvider } from './providers'
 import { matchCandidate, timeoutFor } from './service'
 import { loadAiConfig } from './settings'
 
@@ -96,25 +96,84 @@ export interface DescribedItem {
   amount: number | null
   unit: string
   /** the model's own numbers for the whole amount: used when the catalogue has no such food */
-  estimate: { name: string; grams: number | null; nutrients: Record<string, number> } | null
+  estimate: ({ name: string } & FoodEstimate) | null
+}
+
+/** The model's own numbers for `grams` of a food (for the usual portion when null). */
+export interface FoodEstimate {
+  grams: number | null
+  nutrients: Record<string, number>
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10
 
-export async function describeWithAi(db: Db, user: User, text: string): Promise<DescribedItem[]> {
+async function textProvider(db: Db, user: User): Promise<VisionProvider> {
   const provider = providerFor((await loadAiConfig(db)).cfg, user.id)
   if (!provider) throw new HttpError(503, 'ai_disabled', 'No AI provider is set up on this server')
   if (provider.thirdParty && !user.settings.aiPhotoConsent) throw new HttpError(412, 'consent_required', 'This server sends what you write to an external AI provider. Confirm in Settings first.')
+  return provider
+}
+
+async function ask(provider: VisionProvider, locale: string, text: string, signal: AbortSignal) {
+  let raw = await provider.analyze('', signal, locale, { kind: 'text', prompt: describePrompt(text, locale), schema: describedJsonSchema })
+  if (typeof raw === 'string') raw = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/, ''))
+  return describedSchema.parse(raw)
+}
+
+function textError(e: unknown): HttpError {
+  if (e instanceof AiProviderError) return new HttpError(AI_ERROR_STATUS[e.kind] ?? 502, `ai_${e.kind}`, e.message)
+  return new HttpError(502, 'ai_bad_response', 'The AI gave an answer that could not be read')
+}
+
+// words only are quick even for a local model: no need for the long wait a photo gets
+const textSignal = (provider: VisionProvider) => AbortSignal.timeout(Math.min(timeoutFor(provider.id), 180_000))
+
+function nutrientsOf(f: DescribedFood): Record<string, number> {
+  const nutrients: Record<string, number> = {}
+  for (const k of ['energy', 'protein', 'carbohydrate', 'fat'] as const) if (f[k] != null) nutrients[k] = k === 'energy' ? Math.round(f[k]!) : round1(f[k]!)
+  // only macros: the energy follows from them
+  if (nutrients.energy === undefined && nutrients.protein !== undefined && nutrients.carbohydrate !== undefined && nutrients.fat !== undefined) nutrients.energy = Math.round(nutrients.protein * 4 + nutrients.carbohydrate * 4 + nutrients.fat * 9)
+  return nutrients
+}
+
+/**
+ * Estimates for foods that are already named (from a photo, without a match): the same question as
+ * for a described meal, one food a line. An answer that cannot be told to belong to a food is null.
+ */
+export async function estimateFoods(provider: VisionProvider, locale: string, list: { name: string; grams: number | null }[], signal: AbortSignal): Promise<(FoodEstimate | null)[]> {
+  const out: (FoodEstimate | null)[] = []
+  for (let at = 0; at < list.length; at += 15) {
+    const part = list.slice(at, at + 15)
+    const { foods } = await ask(provider, locale, part.map((f) => (f.grams ? `${f.grams} g ${f.name}` : f.name)).join('\n'), signal)
+    const key = (s: string) => s.toLowerCase().replace(/^[\d.]+ ?g /, '').trim()
+    part.forEach((f, i) => {
+      const hit = foods.find((x) => key(x.name) === key(f.name)) ?? (foods.length === part.length ? foods[i] : undefined)
+      const nutrients = hit ? nutrientsOf(hit) : {}
+      out.push(hit && nutrients.energy !== undefined ? { grams: hit.estimatedGrams ?? f.grams, nutrients } : null)
+    })
+  }
+  return out
+}
+
+export const estimateSchema = z.object({ foods: z.array(z.object({ name: z.string().trim().min(1).max(120), grams: z.number().positive().max(10000).nullable() })).min(1).max(20) })
+
+/** The same, asked for by the person: a food the catalogue does not have is no dead end. */
+export async function estimateWithAi(db: Db, user: User, input: z.infer<typeof estimateSchema>) {
+  const provider = await textProvider(db, user)
+  try {
+    return await estimateFoods(provider, user.locale, input.foods, textSignal(provider))
+  } catch (e) {
+    throw textError(e)
+  }
+}
+
+export async function describeWithAi(db: Db, user: User, text: string): Promise<DescribedItem[]> {
+  const provider = await textProvider(db, user)
   let parsed
   try {
-    // words only are quick even for a local model: no need for the long wait a photo gets
-    const signal = AbortSignal.timeout(Math.min(timeoutFor(provider.id), 180_000))
-    let raw = await provider.analyze('', signal, user.locale, { kind: 'text', prompt: describePrompt(text, user.locale), schema: describedJsonSchema })
-    if (typeof raw === 'string') raw = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/, ''))
-    parsed = describedSchema.parse(raw)
+    parsed = await ask(provider, user.locale, text, textSignal(provider))
   } catch (e) {
-    if (e instanceof AiProviderError) throw new HttpError(AI_ERROR_STATUS[e.kind] ?? 502, `ai_${e.kind}`, e.message)
-    throw new HttpError(502, 'ai_bad_response', 'The AI gave an answer that could not be read')
+    throw textError(e)
   }
   const items: DescribedItem[] = []
   const seen = new Set<string>()
@@ -122,13 +181,10 @@ export async function describeWithAi(db: Db, user: User, text: string): Promise<
     const key = f.name.toLowerCase()
     if (seen.has(key)) continue
     seen.add(key)
-    const nutrients: Record<string, number> = {}
-    for (const k of ['energy', 'protein', 'carbohydrate', 'fat'] as const) if (f[k] != null) nutrients[k] = k === 'energy' ? Math.round(f[k]!) : round1(f[k]!)
-    // only macros: the energy follows from them
-    if (nutrients.energy === undefined && nutrients.protein !== undefined && nutrients.carbohydrate !== undefined && nutrients.fat !== undefined) nutrients.energy = Math.round(nutrients.protein * 4 + nutrients.carbohydrate * 4 + nutrients.fat * 9)
+    const nutrients = nutrientsOf(f)
     const label = f.label?.trim() || f.name
     const estimate = nutrients.energy !== undefined ? { name: label, grams: f.estimatedGrams, nutrients } : null
-    const [hit] = await matchCandidate(db, user.id, f)
+    const [hit] = await matchCandidate(db, user.id, f, { locale: user.locale, ownOnly: !!user.settings.aiOwnFoodsOnly })
     let amount: number | null = null
     let unit = 'g'
     if (hit && f.estimatedGrams) {

@@ -8,7 +8,8 @@ import { LIMITS } from '@/server/ratelimit'
 /**
  * "2 eggs, a banana and 200 g skyr" -> foods with amounts, for the person to confirm. Nothing saved.
  * With `ai` the AI provider reads the words (any wording, amounts guessed where none are given);
- * when it cannot answer, the plain search below does what it can and `aiError` says why.
+ * when it cannot answer, the plain search below does what it can and `aiError` says why. Someone who
+ * wants the AI to use only their own foods gets only those from the plain search too.
  */
 export const POST = route(async (req) => {
   const { db, user } = await withUser(req)
@@ -24,6 +25,6 @@ export const POST = route(async (req) => {
     }
   }
   const items = []
-  for (const line of splitMeal(text, user.locale)) items.push({ ...(await matchLine(db, user.id, line, { plate: true, locale: user.locale })), estimate: null })
+  for (const line of splitMeal(text, user.locale)) items.push({ ...(await matchLine(db, user.id, line, { plate: true, locale: user.locale, mine: ai && user.settings.aiOwnFoodsOnly })), estimate: null })
   return json({ items, ai: false, aiError })
 })

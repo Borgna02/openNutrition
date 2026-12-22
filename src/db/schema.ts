@@ -44,6 +44,8 @@ export interface UserSettings {
   photoRetentionDays: number
   /** The user has read which provider receives their meal photos. */
   aiPhotoConsent: boolean
+  /** photo and describe: match my own foods only, the AI's estimate for the rest (#69) */
+  aiOwnFoodsOnly?: boolean
   showMicronutrients: string[]
   /** the setup survey was finished or skipped */
   onboarded?: boolean

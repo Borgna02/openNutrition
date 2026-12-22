@@ -9,6 +9,7 @@ export const ROUTES: [string, () => Promise<unknown>][] = [
   ["/api/v1/ai/analyses/[id]/photo", () => import("../src/app/api/v1/ai/analyses/[id]/photo/route")],
   ["/api/v1/ai/analyses/[id]", () => import("../src/app/api/v1/ai/analyses/[id]/route")],
   ["/api/v1/ai/analyze", () => import("../src/app/api/v1/ai/analyze/route")],
+  ["/api/v1/ai/estimate", () => import("../src/app/api/v1/ai/estimate/route")],
   ["/api/v1/ai/label", () => import("../src/app/api/v1/ai/label/route")],
   ["/api/v1/ai/status", () => import("../src/app/api/v1/ai/status/route")],
   ["/api/v1/analytics/history", () => import("../src/app/api/v1/analytics/history/route")],

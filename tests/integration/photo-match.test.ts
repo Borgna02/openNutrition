@@ -82,3 +82,33 @@ describe('photo matches', () => {
     expect(await names('lentils')).toEqual([])
   })
 })
+
+describe('foods whose main name is not English (#155)', () => {
+  const lentils = { name: 'green lentils cooked', label: 'Lentilles vertes cuites', searchTerms: ['lentils boiled'] }
+  const chicken = { name: 'chicken breast', label: 'Blanc de poulet', searchTerms: ['chicken breast fried'] }
+  const match = async (c: typeof lentils, locale?: string) => (await matchCandidate(h.db, user.id, c, { locale })).map((f) => f.name)
+
+  beforeAll(async () => {
+    await upsertFoods(h.db, [
+      { ...food('fr-lentils', 'Lentille verte, cuite', 127), source: 'csv', language: 'fr' },
+      { ...food('fr-lentils-dry', 'Lentille verte, sèche', 337), source: 'csv', language: 'fr' },
+      { ...food('fr-rice', 'Riz blanc, cuit', 130), source: 'csv', language: 'fr' },
+      { ...food('ch-chicken', 'Pouletbrust, gebraten', 150), source: 'swiss', language: 'de', names: { en: 'Chicken breast, fried', fr: 'Blanc de poulet, sauté' } },
+    ] as NormalizedFood[])
+  })
+
+  it('finds a food of a French table by its French name, and never its dry form', async () => {
+    expect(await match(lentils)).toEqual(['Lentille verte, cuite'])
+    expect(await match(lentils, 'fr')).toEqual(['Lentille verte, cuite'])
+  })
+  it('compares the English terms with all names of a record', async () => {
+    expect(await match(chicken)).toContain('Pouletbrust, gebraten')
+    expect(await match({ ...chicken, label: 'chicken breast' }, 'en')).toContain('Pouletbrust, gebraten')
+  })
+  it('does not offer another food that shares only the cooking word', async () => {
+    expect(await match({ name: 'cooked beetroot', label: 'Betterave cuite', searchTerms: [] }, 'fr')).toEqual([])
+  })
+  it('leaves an app in English as it was', async () => {
+    expect(await match(lentils, 'en')).toEqual([])
+  })
+})

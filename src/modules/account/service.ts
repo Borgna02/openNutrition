@@ -173,6 +173,7 @@ export const updateMeSchema = z.object({
       mealSlots: z.array(mealSlot).min(1).max(10).optional(),
       photoRetentionDays: z.number().int().min(0).max(365).optional(),
       aiPhotoConsent: z.boolean().optional(),
+      aiOwnFoodsOnly: z.boolean().optional(),
       showMicronutrients: z.array(z.string().max(40)).max(20).optional(),
       onboarded: z.boolean().optional(),
       timezone: z.string().max(60).optional(),

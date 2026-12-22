@@ -1,4 +1,4 @@
-import { analyzeMealPhoto } from '@/modules/ai/service'
+import { analyzeMealPhoto, analyzeOptionsSchema } from '@/modules/ai/service'
 import { sendTo } from '@/modules/push/service'
 import { translator } from '@/i18n/all'
 import { withUser } from '@/server/api'
@@ -21,7 +21,21 @@ export const POST = route(async (req) => {
   const file = form.get('photo')
   if (!(file instanceof File)) throw new HttpError(400, 'invalid_upload', 'Missing field "photo"')
   if (file.size > max) throw new HttpError(413, 'too_large', `The photo is larger than ${config().MAX_UPLOAD_MB} MB`)
+  // all optional: an older app sends the photo alone
+  const text = (name: string) => {
+    const v = form.get(name)
+    return typeof v === 'string' && v.trim() ? v : undefined
+  }
+  const list = (name: string) => {
+    try {
+      return JSON.parse(text(name) ?? '[]')
+    } catch {
+      throw new HttpError(400, 'invalid_upload', `The field "${name}" must be JSON`)
+    }
+  }
+  const input = analyzeOptionsSchema.parse({ note: text('note'), weight: text('weight') === undefined ? undefined : Number(text('weight')), previous: text('previous'), kept: list('kept'), removed: list('removed') })
   const { analysis, done } = await analyzeMealPhoto(db, user, Buffer.from(await file.arrayBuffer()), {
+    input,
     // a slow model finished after the page stopped waiting: tell the phone
     onLate: (a) => {
       if (a.status !== 'done' && a.status !== 'failed') return

@@ -19,6 +19,7 @@ export interface User {
     nutrientGoals?: Partial<Record<string, { min?: number; max?: number }>>
     photoRetentionDays: number
     aiPhotoConsent: boolean
+    aiOwnFoodsOnly?: boolean
     showMicronutrients: string[]
     onboarded?: boolean
     targetWeightKg?: number | null
