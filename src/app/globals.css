@@ -837,6 +837,8 @@ button.train-chip::after { content: ''; position: absolute; inset: -9px 0; }
 .bar.goalbar b { position: absolute; top: -3px; bottom: -3px; width: 2px; border-radius: 1px; background: var(--yellow); transform: translateX(-1px); }
 
 .t-pct { width: 38px; flex: none; text-align: end; font-size: 0.8125rem; color: var(--label-dim); }
+/* a small phone: a long name (Kohlenhydrate, Mittagessen) must not eat the number or be cut by the buttons */
+@media (max-width: 359px) { .t-row { gap: 8px; } .t-row .lrow-t { font-size: 0.9375rem; } .t-row .t-in { min-width: 44px; } .t-row .t-u { width: 26px; } .t-row .t-pct { width: 32px; } }
 
 /* swipe sides in other colours (favourite, take, ...) */
 .swpane.t-yellow { background: color-mix(in srgb, var(--yellow) 22%, var(--surface)); }
@@ -1017,6 +1019,7 @@ body:has(.multi-bar) .app-stack > .page { padding-bottom: calc(170px + var(--sab
 .td-ctl { display: flex; align-items: center; gap: 12px; flex: none; margin-inline-start: auto; }
 .td-ctl .iconbtn { background: var(--surface-2); }
 .td-ctl .iconbtn.up .icn { transform: rotate(180deg); }
+@media (max-width: 359px) { .td-ctl { gap: 8px; } .td-ctl .iconbtn { width: 30px; height: 30px; } .lrow:has(> .td-ctl) { gap: 8px; } }
 /* a callout is words behind one straight thin line, never a filled box (family rule) */
 .callout { display: grid; gap: 3px; margin: 0 4px 22px; padding: 1px 0 1px 12px; border-inline-start: 2px solid var(--label-3); font-size: 0.875rem; line-height: 1.38; color: var(--label-2); }
 .callout b { font-size: 1.0625rem; font-weight: 600; color: var(--label); letter-spacing: -0.012em; }

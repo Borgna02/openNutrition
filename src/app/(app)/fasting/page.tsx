@@ -65,7 +65,7 @@ export default function FastingPage() {
           {(f.auto || f.note) && <span className="lrow-s whitespace-pre-line">{f.note ?? t('fast.autoTag')}</span>}
         </span>
         {f.goalHours !== null && (
-          <span className="lrow-v !text-[0.875rem] inline-flex items-center gap-1" style={reachedGoal(f) ? { color: 'var(--green-t)' } : undefined}>
+          <span className="lrow-v !text-[0.875rem] !inline-flex items-center gap-1 whitespace-nowrap" style={reachedGoal(f) ? { color: 'var(--green-t)' } : undefined}>
             {reachedGoal(f) && <Icon name="check" label={t('fast.reached')} />}
             {t('fast.goalShort', { h: fmt.num(f.goalHours, 1) })}
           </span>

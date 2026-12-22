@@ -205,7 +205,7 @@ export function NumberInput({
       onChange={(e) => {
         const s = e.target.value
         if (dot.current && !s.startsWith(dot.current)) dot.current = null
-        const n = dot.current && /^\d+\.\d*$/.test(s) ? Number(s) : parseDecimal(s, document.documentElement.lang)
+        const n = dot.current ? (/^\d+\.\d*$/.test(s) ? Number(s) : undefined) : parseDecimal(s, document.documentElement.lang)
         if (n === undefined) return
         setText(e.target.value)
         const v = n !== null && n >= min ? n : n === null ? null : min

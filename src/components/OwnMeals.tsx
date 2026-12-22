@@ -90,10 +90,10 @@ function MealRow({ m, date, meal, onEdit }: { m: SavedMealDto; date: string; mea
     <div className="lrow">
       <span className="lrow-m">
         <span className="lrow-t">{m.name}</span>
-        <span className="lrow-s">{t('dash.entries', { n: m.items.length })}{m.totals.totals.energy !== undefined ? ` · ${fmt.energy(m.totals.totals.energy)}` : ''}</span>
+        <span className="lrow-s">{[m.items.length > 1 && t('dash.entries', { n: m.items.length }), m.totals.totals.energy !== undefined && fmt.energy(m.totals.totals.energy)].filter(Boolean).join(' · ')}</span>
       </span>
       <button className="iconbtn !bg-transparent" onClick={onEdit} aria-label={t('common.edit')}><Icon name="pencil" /></button>
-      <button className="btn tinted xs" disabled={busy} onClick={() => void log()}>{t('add.logMeal')}</button>
+      <button className="btn tinted xs" disabled={busy} onClick={() => void log()} aria-label={t('add.logMeal')}>{t('add.logShort')}</button>
     </div>
   )
 }

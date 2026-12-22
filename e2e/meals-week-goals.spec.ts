@@ -71,6 +71,9 @@ test('a stored number with decimals keeps its dot while it is edited, and a doub
   await page.getByRole('button', { name: /^Eisen/ }).click()
   const min = page.getByRole('textbox', { name: 'Mindestens' })
   await expect(min).toHaveValue('62.3754')
+  // the first tap selects everything, a moment later: wait for it, then put the cursor at the end
+  await min.click()
+  await page.waitForTimeout(300)
   await min.press('End')
   await min.press('Backspace')
   await min.press('.')
