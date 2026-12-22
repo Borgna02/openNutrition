@@ -13,7 +13,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Fasting has its own page: past fasts with their average and longest, start or end at another time, any goal from 1 to 168 hours or none, a note, and an optional mode that starts by itself from what you log. The settings moved out of Drinks into Settings, Fasting. Your fasts so far are kept. (#129, thanks @Gitoffomalawn, and semag_99 and seals187 on Discord)
 - Your own goals for vitamins, minerals and everything else, with a minimum, a maximum or both: Settings, Daily targets. They show on Today under More nutrients and count in the vitamins report. (#101 and #160, thanks @Gitoffomalawn and @jessicamrbr)
 - Meal photos: add a note about what the photo cannot show, type the weighed total, or say what is wrong and let the AI look again. A food without a match can use the AI's own estimate, marked as one, and "Only my own foods" keeps the AI to foods you added. (#69, thanks @heller-adrian, @2104k0 and @jeroenwjb)
-- The week can start on Sunday or Saturday: Settings, General. (#139, thanks @Drawmonster)
+- The week can start on Sunday or Saturday: Settings, Language & units. (#139, thanks @Drawmonster)
 - Put your meals in your own order and give each one an icon: Settings, Meals. (#119, thanks @victorjagu)
 - A product from Open Food Facts can be updated by hand: open it, Estimate & source, "Get the latest from Open Food Facts".
 - The "usually with" suggestions on Today can be switched off. (#143 by @Borgna02, thanks!)
