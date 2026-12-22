@@ -3,6 +3,45 @@
 Newest first. Each release is a `## vX.Y.Z (YYYY-MM-DD)` section, and the release notes on GitHub are
 that section. Written for the people using the app: what changed for them, short.
 
+## v0.4.0 (2026-12-22)
+
+The bugs you reported first, then the things you asked for most: your own recipes in the search, a proper fasting page, goals for vitamins and minerals, and meal photos you can talk to. Thank you!
+
+**New**
+- Your own recipes and saved meals show up when you search for a food, above the catalogue. It works offline and finds a recipe by its ingredients too. Long lists have their own search field. (#133, thanks @yanxunluzhu)
+- Tags for recipes and saved meals, to filter the lists. Saved meals can be renamed now. (#130, thanks @traxxo)
+- Fasting has its own page: past fasts with their average and longest, start or end at another time, any goal from 1 to 168 hours or none, a note, and an optional mode that starts by itself from what you log. The settings moved out of Drinks into Settings, Fasting. Your fasts so far are kept. (#129, thanks @Gitoffomalawn, and semag_99 and seals187 on Discord)
+- Your own goals for vitamins, minerals and everything else, with a minimum, a maximum or both: Settings, Daily targets. They show on Today under More nutrients and count in the vitamins report. (#101 and #160, thanks @Gitoffomalawn and @jessicamrbr)
+- Meal photos: add a note about what the photo cannot show, type the weighed total, or say what is wrong and let the AI look again. A food without a match can use the AI's own estimate, marked as one, and "Only my own foods" keeps the AI to foods you added. (#69, thanks @heller-adrian, @2104k0 and @jeroenwjb)
+- The week can start on Sunday or Saturday: Settings, General. (#139, thanks @Drawmonster)
+- Put your meals in your own order and give each one an icon: Settings, Meals. (#119, thanks @victorjagu)
+- A product from Open Food Facts can be updated by hand: open it, More, "Get the latest from Open Food Facts".
+- The "usually with" suggestions on Today can be switched off. (#143 by @Borgna02, thanks!)
+- A drink's strength from Open Food Facts counts as grams of alcohol. (#146 by @Borgna02, thanks!)
+
+**Changed**
+- Meal photos split a mixed dish into its ingredients, and plain foods come first when matching. (#103 and #104 by @jeroenwjb, thanks!)
+- "Describe a meal" works out calories and macros step by step before it answers.
+- The period picker in Stats stays at the top while you scroll. (#150 by @Borgna02, thanks!)
+
+**Fixed**
+- Searching Open Food Facts by name works again. They switched off the old search for apps, so it failed for everyone.
+- "2.000" typed with a thousands separator is two thousand, not 2. (#154, thanks @matheushrc)
+- Products from Open Food Facts are checked again when you scan them and they are older than a week. (#135, thanks @KuanKan410)
+- Food search is much faster with a large catalogue. (#118, thanks @COACH-MARC and @victorhobdev)
+- Searches in Cyrillic and other scripts find foods with such names, instead of random ones. (#161, thanks @yarkolife)
+- The weekly check-in says what it is still waiting for, instead of "0 more days". (#110, thanks Semag)
+- Meal photos find foods whose main name is not English. (#155, thanks @alexis-morain)
+- Meal photos understand AI servers that answer in several parts, such as Mistral's reasoning models. (found by @alexis-morain in #157, thanks!)
+- Saving a meal photo twice by a double tap no longer logs it twice.
+- Editing a recipe no longer erases its notes.
+- Food logged offline keeps the time it was logged, and saved meals can be logged offline.
+- Android: the back button closes an open sheet first instead of leaving the page.
+- The microphone in "Describe a meal" works in browsers again, and is hidden in the apps, where it never did.
+- A supplement taken on a day without food counts. "Nothing logged yet" only shows for a new account. The first week and month in Stats are shown whole. (#122, #123 and #148 by @Borgna02, thanks!)
+- Self-hosting: the Swiss import says so when the workbook is not the German one, instead of importing nothing. (#114, thanks @TheJotra and @victorhobdev)
+- Self-hosting: invites from the command line work in Docker: `docker compose exec app node invite.mjs "Name"`. (#131, thanks @qdii)
+
 ## v0.3.3 (2026-12-13)
 
 Mostly fixes from your reports, better starting targets after a long review from a lifter in Discord, and a few of your ideas. Thank you!
