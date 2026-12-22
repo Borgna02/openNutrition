@@ -9,6 +9,7 @@ import { Bar, ErrorBox, Header, NumberInput, Section, Segmented, Skeleton, error
 import { api, useApi } from '@/lib/client/api'
 import type { User } from '@/lib/client/types'
 import { addDays, localISO } from '@/lib/client/format'
+import { nutrientGoals, withGoal } from '@/lib/nutrientGoals'
 import type { MessageKey } from '@/i18n'
 import type { NutrientCode } from '@/lib/nutrients/registry'
 
@@ -107,11 +108,13 @@ function OwnReference({ item, amount, onSaved }: { item: Item; amount: (v: numbe
   const { t, user, setUser } = useApp()
   const [v, setV] = useState<number | null>(item.own ? item.reference : null)
   async function save(value: number | null) {
-    const next = { ...(user.settings.nutrientRefs ?? {}) }
-    if (value) next[item.code] = value
-    else delete next[item.code]
+    // the other side of the goal (a ceiling set in Daily targets) stays as it is
+    const goal = { ...nutrientGoals(user.settings)[item.code] }
+    const side = item.limit ? 'max' : 'min'
+    if (value) goal[side] = value
+    else delete goal[side]
     try {
-      const r = await api<{ user: User }>('/api/v1/me', { method: 'PATCH', body: { settings: { nutrientRefs: next } } })
+      const r = await api<{ user: User }>('/api/v1/me', { method: 'PATCH', body: { settings: withGoal(user.settings, item.code, goal) } })
       setUser(r.user)
       onSaved()
       toast(t('common.saved'))

@@ -3,7 +3,7 @@
 import { and, desc, eq, getTableColumns, inArray, isNull, notLike, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { foodBarcodes, foods, recentSearches } from '@/db/schema'
+import { diaryEntries, foodBarcodes, foods, recentSearches } from '@/db/schema'
 import { allBarcodeKeys, normalizeBarcode, type BarcodeFormat } from '@/lib/barcode'
 import { cleanNutrients, completeness } from '@/lib/nutrients/registry'
 import { energyLooksInconsistent } from '@/lib/nutrients/calc'
@@ -235,6 +235,15 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
   const energyCol = sql`(${foods.nutrients} ->> 'energy')::float`
   const proteinDensity = sql`(case when ${energyCol} >= 10 then (${foods.nutrients} ->> 'protein')::float / ${energyCol} end) desc nulls last`
   let order: SQL[]
+  // the match itself: every word, or (only when those do not fill the page) also words that look alike
+  let exact: SQL | null = null
+  let alike: SQL | null = null
+  const eaten = db
+    .select({ foodId: diaryEntries.foodId, n: sql<number>`count(*)`.as('n') })
+    .from(diaryEntries)
+    .where(and(eq(diaryEntries.userId, userId), sql`${diaryEntries.date} > current_date - 120`))
+    .groupBy(diaryEntries.foodId)
+    .as('eaten')
   if (key) {
     // connecting words never have to match ("petto di pollo", "flocons d'avoine", "milk of ...")
     const words = key.split(' ').filter((t) => t.length > 0)
@@ -253,9 +262,10 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
     )
     // the same query in English, for ranking
     const en = tokens.map((t) => englishFor(t, locale)[0] ?? t).join(' ')
-    // token match OR trigram word similarity, so "protien" still finds "protein". The operator and not
-    // the function: only the operator can use the trigram index (#118). Its limit is set below.
-    where.push(sql`((${allTokens}) or ${key} <% ${foods.searchText})`)
+    exact = sql`(${allTokens})`
+    // trigram word similarity, so "protien" still finds "protein". The operator and not the function: only
+    // the operator can use the trigram index (#118). Its limit is set below.
+    alike = sql`((${allTokens}) or ${key} <% ${foods.searchText})`
     const first = englishFor(tokens[0], locale)[0] ?? tokens[0]
     const unusual = UNUSUAL.filter((w) => !key.includes(w.slice(0, 5)))
     const staple = [...STAPLE, ...(STAPLE_FOR[tokens[0]] ?? [])].filter((w) => !key.includes(w))
@@ -268,7 +278,7 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
       // lifters ask "which of these gives me the most protein for the calories?"
       ...(input.sort === 'protein' ? [proteinDensity] : []),
       // what this person actually eats beats any catalogue guess
-      sql`(select count(*) from diary_entries de where de.user_id = ${userId} and de.food_id = ${foods.id} and de.date > current_date - 120) desc`,
+      sql`coalesce(${eaten.n}, 0) desc`,
       // the plain food first: "chicken breast" means the meat, not fried coated breast or a salad, unless asked for
       ...(unusual.length ? [sql`(case when ${foods.searchText} ~ ${'\\m(' + unusual.join('|') + ')(s|es|d|ed)?\\M'} then 1 else 0 end) asc`] : []),
       // what was typed beats its translation: "Haferflocken" lists the Swiss record before "Oats";
@@ -310,27 +320,35 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
   // Done in SQL so page 2 continues where page 1 stopped instead of repeating hidden copies.
   // a final tiebreak keeps equally good results in the same order on every page
   const ranking = sql.join([...order, sql`${foods.id}`], sql`, `)
-  const ranked = db
-    .select({ ...getTableColumns(foods), pos: sql<number>`row_number() over (order by ${ranking})`.as('pos') })
-    .from(foods)
-    .where(and(...where))
-    .as('ranked')
-  const copies = db
-    .select({ ...Object.fromEntries(Object.keys(getTableColumns(foods)).map((k) => [k, ranked[k as keyof typeof ranked]])), pos: ranked.pos, copy: sql<number>`row_number() over (partition by ${ranked.searchText} order by ${ranked.pos})`.as('copy') })
-    .from(ranked)
-    .as('copies')
-  const rows = await db.transaction(async (tx) => {
-    // for this query only: how alike a word must be, and no compiling of a query that runs once
-    await tx.execute(sql`select set_config('pg_trgm.word_similarity_threshold', '0.45', true), set_config('jit', 'off', true)`)
-    return tx
-      .select()
-      .from(copies)
-      .where(sql`${copies.copy} = 1`)
-      .orderBy(copies.pos)
-      .limit(input.pageSize + 1)
-      .offset((input.page - 1) * input.pageSize)
-  })
-  const items = rows.map(({ copy: _c, pos: _p, ...f }) => f as Food)
+  // ranked as ids and names only: a common word matches thousands of foods, and carrying every column
+  // of each through two sorts was most of the time (#118)
+  const page = (match: SQL) =>
+    db.transaction(async (tx) => {
+      // for this query only: how alike a word must be, and no compiling of a query that runs once
+      await tx.execute(sql`select set_config('pg_trgm.word_similarity_threshold', '0.45', true), set_config('jit', 'off', true)`)
+      const ranked = tx
+        .select({ id: foods.id, searchText: foods.searchText, pos: sql<number>`row_number() over (order by ${ranking})`.as('pos') })
+        .from(foods)
+        .leftJoin(eaten, eq(eaten.foodId, foods.id))
+        .where(and(...where, match))
+        .as('ranked')
+      const copies = tx
+        .select({ id: ranked.id, pos: ranked.pos, copy: sql<number>`row_number() over (partition by ${ranked.searchText} order by ${ranked.pos})`.as('copy') })
+        .from(ranked)
+        .as('copies')
+      const hits = tx
+        .select({ id: copies.id, pos: copies.pos })
+        .from(copies)
+        .where(sql`${copies.copy} = 1`)
+        .orderBy(copies.pos)
+        .limit(input.pageSize + 1)
+        .offset((input.page - 1) * input.pageSize)
+        .as('hits')
+      return (await tx.select({ food: foods }).from(hits).innerJoin(foods, eq(foods.id, hits.id)).orderBy(hits.pos)).map((r) => r.food)
+    })
+  // look-alikes always rank below foods with every word, so while those fill the page they change nothing
+  let items = await page(exact!)
+  if (items.length <= input.pageSize) items = await page(alike!)
   return { items: items.slice(0, input.pageSize), hasMore: items.length > input.pageSize }
 }
 

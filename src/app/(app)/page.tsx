@@ -19,7 +19,9 @@ import { copyText } from '@/lib/client/clipboard'
 import { DayNote } from '@/components/DayNote'
 import { WhatsNew } from '@/components/WhatsNew'
 import { UpdateCard } from '@/components/UpdateCard'
-import { mondayOf, weekBalance } from '@/lib/weekBalance'
+import { weekBalance } from '@/lib/weekBalance'
+import { startOfWeek, weekOrder, weekStartOf } from '@/lib/week'
+import { goalLabel, goalState, nutrientGoals } from '@/lib/nutrientGoals'
 import { FastingCard } from '@/components/FastingCard'
 import { GettingStarted } from '@/components/GettingStarted'
 import { SwipeRow } from '@/components/SwipeRow'
@@ -325,7 +327,7 @@ export default function TodayPage() {
           return (
           <section key={m.id} className={'card !p-0 overflow-hidden' + (m.entries.length ? '' : ' meal-empty') + (bare ? ' meal-bare' : '')} aria-label={m.name}>
             <div className={'flex items-center gap-3 px-4 ' + (m.entries.length ? 'pt-3 pb-2' : 'py-2.5')}>
-              <span className="meal-i" style={{ '--tint': MEAL_TINT[mealIcon(m.id, m.name)] } as React.CSSProperties} aria-hidden="true"><Icon name={mealIcon(m.id, m.name)} /></span>
+              <span className="meal-i" style={{ '--tint': MEAL_TINT[mealIcon(m.id, m.name, m.icon)] } as React.CSSProperties} aria-hidden="true"><Icon name={mealIcon(m.id, m.name, m.icon)} /></span>
               <div className="flex-1 min-w-0">
                 <div className="font-semibold text-[1.0625rem]">{m.name}</div>
                 <div className="small muted num">
@@ -645,7 +647,10 @@ function Overview({ totals, targets, doses, water }: { totals: Totals; targets: 
   // the person's extra tiles after the ring goals, and their own "More nutrients" list (#100); nothing chosen = as always
   const tiles = overviewTiles(user.settings.overview, conf.map((r) => r.metric))
   const grid = [...conf.map((r) => ({ metric: r.metric as RingMetric | OverviewTile, color: ringColor(r.color) })), ...tiles.map((m) => ({ metric: m, color: TILE_COLOR[m] }))]
-  const minor = moreNutrients(user.settings.overview, user.settings.showMicronutrients)
+  const goals = nutrientGoals(user.settings)
+  // a nutrient with a goal of its own always shows, also when it was never put on the list
+  const listed = moreNutrients(user.settings.overview, user.settings.showMicronutrients)
+  const minor = [...listed, ...(Object.keys(goals) as NutrientCode[]).filter((c) => !listed.includes(c))]
   // compact (drakwen): the goals sit next to the rings, fat with them, the rest in the grid below
   const compact = isCompact(user.settings.overview)
   const all = compact && !grid.some((x) => x.metric === 'fat') ? [...grid, { metric: 'fat' as const, color: 'var(--fat)' }] : grid
@@ -693,6 +698,8 @@ function Overview({ totals, targets, doses, water }: { totals: Totals; targets: 
           {minor.map((c) => {
             const v = val(c)
             const g = c === 'fibre' || c === 'sugars' || c === 'sodium' || c === 'protein' || c === 'carbohydrate' || c === 'fat' ? targets?.[c] : undefined
+            const own = goals[c]
+            const state = goalState(v, own)
             return (
               <div key={c} className="flex justify-between py-1.5 hair">
                 <dt className="flex items-center gap-2"><Icon name={nutrientIcon(c)} className="dim" />{t(`nutrient.${c}` as MessageKey)}</dt>
@@ -702,8 +709,8 @@ function Overview({ totals, targets, doses, water }: { totals: Totals; targets: 
                   ) : (
                     <>
                       {isPartial(totals, c) && <span className="miss" title={t('dash.legend.missing')}>≥ </span>}
-                      {fmt.nutrient(c, v)}
-                      {g ? <span className="muted"> / {fmt.nutrient(c, g)}</span> : null}
+                      <span className={state === 'over' ? 'ng-over' : undefined}>{fmt.nutrient(c, v)}</span>
+                      {own ? <span className="muted"> / {goalLabel(own, (x) => fmt.num(x), t)}{state === 'met' && <Icon name="check" label={t('ngoal.met')} className="text-acc-ink ms-1" />}</span> : g ? <span className="muted"> / {fmt.nutrient(c, g)}</span> : null}
                     </>
                   )}
                 </dd>
@@ -720,10 +727,10 @@ function Overview({ totals, targets, doses, water }: { totals: Totals; targets: 
 
 /** The week around the shown day, each day with its rings; tap to jump. */
 function WeekStrip({ date, today, onPick }: { date: string; today: string; onPick: (d: string) => void }) {
-  const { fmt } = useApp()
-  const start = addDays(date, -((new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7))
+  const { fmt, user } = useApp()
+  const start = startOfWeek(date, weekStartOf(user.settings))
   const r = useApi<{ days: (RingValues & { date: string })[] }>(`/api/v1/analytics/rings?from=${start}&to=${addDays(start, 6)}`)
-  const conf = userRings(useApp().user)
+  const conf = userRings(user)
   // swipe the strip for the week before or after (never past today)
   const strip = useRef<HTMLDivElement>(null)
   const lastDay = addDays(today, PLAN_DAYS)
@@ -836,9 +843,6 @@ function SupplementsToday({ items, date }: { items?: StackItem[]; date: string }
   )
 }
 
-/** the week from Monday, as the chips show it (0 = Sunday) */
-const PLAN_WEEK = [1, 2, 3, 4, 5, 6, 0]
-
 function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: string | null; day?: Day; date: string; onClose: () => void; onCopyYesterday: (id: string) => void }) {
   const { t, fmt, user } = useApp()
   const patchMe = usePatchMe()
@@ -939,7 +943,7 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
         <div className="mt-3">
           <span className="lbl">{t('mplan.every')}</span>
           <div className="chips !flex-wrap">
-            {PLAN_WEEK.map((d) => (
+            {weekOrder(weekStartOf(user.settings)).map((d) => (
               <button key={d} className={'chip' + (planDays.includes(d) ? ' on' : '')} aria-pressed={planDays.includes(d)} onClick={() => setPlanDays((s) => (s.includes(d) ? s.filter((x) => x !== d) : [...s, d]))}>
                 {fmt.date(`2026-10-${18 + d}`, { weekday: 'short' })}
               </button>
@@ -1131,10 +1135,11 @@ function DayKindChip({ date, day }: { date: string; day: DayKind }) {
 
 /** The week so far against the target: room for Saturday, or a heads-up. */
 function WeekPill({ today }: { today: string }) {
-  const { t, fmt } = useApp()
-  const from = mondayOf(today)
+  const { t, fmt, user } = useApp()
+  const first = weekStartOf(user.settings)
+  const from = startOfWeek(today, first)
   const r = useApi<{ days: { date: string; logged: boolean; incomplete: boolean; food: { energy?: number }; targets: { energy?: number } | null }[] }>(from < addDays(today, -1) ? `/api/v1/analytics/history?from=${from}&to=${addDays(today, -1)}` : null)
-  const b = r.data ? weekBalance(r.data.days.map((d) => ({ date: d.date, logged: d.logged, incomplete: d.incomplete, energy: d.food.energy, target: d.targets?.energy ?? null })), today) : null
+  const b = r.data ? weekBalance(r.data.days.map((d) => ({ date: d.date, logged: d.logged, incomplete: d.incomplete, energy: d.food.energy, target: d.targets?.energy ?? null })), today, first) : null
   if (!b) return null
   const v = `${fmt.energyNum(Math.abs(b.kcal))} ${fmt.energyUnit}`
   return (

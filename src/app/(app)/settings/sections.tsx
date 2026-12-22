@@ -19,7 +19,7 @@ import { PlanPage } from './plan'
 import { countryCodes } from '@/lib/offCountry'
 import { NumberInput, Row, Section, Segmented, SelectRow, Sheet, Stepper, Switch, toast, errorText } from '@/components/ui'
 import { LOCALES } from '@/i18n'
-import { MEAL_TINT, mealIcon, nutrientIcon } from '@/lib/client/icons'
+import { MEAL_ICONS, MEAL_TINT, mealIcon, nutrientIcon } from '@/lib/client/icons'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { ACCURACY_PLATES, PHOTOS_PER_DAY, PRICES_AS_OF, yearlyPhotoCost } from '@/lib/aiCost'
 import { addPasskey, deviceLabel, passkeyAssertion, passkeyCancelled, passkeysSupported } from '@/lib/client/passkey'
@@ -29,6 +29,9 @@ import { ALL_SWATCHES, MAX_RINGS, RING_COLORS, RING_METRICS, isHexColor, ringCol
 import type { Targets } from '@/lib/client/types'
 import type { MessageKey } from '@/i18n'
 import { ALLERGENS } from '@/lib/allergens'
+import { moveItem } from '@/lib/overviewLayout'
+import { WEEK_STARTS, weekOrder, weekStartOf } from '@/lib/week'
+import { NutrientGoalsSection } from './nutrientGoals'
 import { DEFAULT_DAY_TARGETS, balanceWeek, weekBalance } from '@/lib/dayTargets'
 import { intlLocale } from '@/i18n/locales'
 
@@ -107,6 +110,7 @@ function TargetsPage() {
       {r.data ? <TargetsForm key={JSON.stringify(r.data.base ?? r.data.current)} current={r.data.base ?? r.data.current} history={r.data.history} kj={user.energyUnit === 'kj'} /> : <div className="sect-b skeleton mb-5" style={{ height: 330 }} />}
       {r.data && <DayTargetsSection base={r.data.base ?? r.data.current} />}
       {r.data && <MealSplitSection base={r.data.base ?? r.data.current} />}
+      <NutrientGoalsSection />
       <Section>
         <Row icon="sparkles" tint="var(--green)" title={t('settings.recalc')} subtitle={t('settings.recalcHint')} chevron href="/welcome?step=goal&from=settings" />
         <Row icon="info" tint="var(--grey)" title={t('how.title')} subtitle={t('how.rowHint')} chevron href="/how" />
@@ -121,8 +125,6 @@ function TargetsPage() {
     </>
   )
 }
-
-const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0]
 
 /** Training days get more (mostly carbs), rest days a little less; the week stays the same. */
 function DayTargetsSection({ base }: { base: Targets | null }) {
@@ -156,7 +158,7 @@ function DayTargetsSection({ base }: { base: Targets | null }) {
               </div>
             </div>
             {custom &&
-              WEEKDAYS.map((d) => (
+              weekOrder(weekStartOf(user.settings)).map((d) => (
                 <div key={d} className="lrow">
                   <span className="lrow-m">
                     <span className="lrow-t">{dayName(d, 'long')}</span>
@@ -176,7 +178,7 @@ function DayTargetsSection({ base }: { base: Targets | null }) {
               <div className="lrow !flex-wrap gap-y-2">
                 <span className="lrow-m"><span className="lrow-t">{t('dayT.days')}</span></span>
                 <div className="chips !flex-wrap w-full">
-                  {WEEKDAYS.map((d) => (
+                  {weekOrder(weekStartOf(user.settings)).map((d) => (
                     <button key={d} className={'chip' + (c.weekdays.includes(d) ? ' on' : '')} aria-pressed={c.weekdays.includes(d)} onClick={() => void set({ weekdays: c.weekdays.includes(d) ? c.weekdays.filter((x) => x !== d) : [...c.weekdays, d] })}>
                       {dayName(d)}
                     </button>
@@ -581,27 +583,67 @@ function MealsPage() {
   const { t, user } = useApp()
   const patch = usePatchMe()
   const [slots, setSlots] = useState(user.settings.mealSlots)
+  // the meal whose icon is being picked, by its id
+  const [picking, setPicking] = useState<string | null>(null)
   const dirty = JSON.stringify(slots) !== JSON.stringify(user.settings.mealSlots)
+  const move = (id: string, dir: -1 | 1) => {
+    const ids = moveItem(slots.map((s) => s.id), id, dir)
+    setSlots(ids.map((x) => slots.find((s) => s.id === x)!))
+  }
+  const picked = slots.find((s) => s.id === picking)
   return (
     <>
       <Section>
         <SettingsLink id="plan" value={user.settings.mealPlan?.length ? String(user.settings.mealPlan.length) : undefined} subtitle={t('mplan.sub')} />
       </Section>
       <Section footer={t('settings.mealsHint')}>
-        {slots.map((s, i) => (
-          <div key={s.id} className="lrow">
-            <span className="lrow-i" style={{ '--tint': MEAL_TINT[mealIcon(s.id, s.name)] } as React.CSSProperties}><Icon name={mealIcon(s.id, s.name)} /></span>
-            <input className="t-name" value={s.name} onChange={(e) => setSlots((x) => x.map((y, j) => (j === i ? { ...y, name: e.target.value } : y)))} aria-label={t('common.name')} />
-            <button className="iconbtn !bg-transparent !text-[var(--red)]" disabled={slots.length <= 1} onClick={() => setSlots((x) => x.filter((_, j) => j !== i))} aria-label={t('common.delete')}><Icon name="minus" /></button>
-          </div>
-        ))}
+        {slots.map((s, i) => {
+          const icon = mealIcon(s.id, s.name, s.icon)
+          return (
+            <div key={s.id} className="lrow td-row">
+              <button type="button" className="lrow-i press" style={{ '--tint': MEAL_TINT[icon] } as React.CSSProperties} onClick={() => setPicking(s.id)} aria-label={t('settings.mealIcon', { name: s.name })}><Icon name={icon} /></button>
+              <input className="t-name" value={s.name} onChange={(e) => setSlots((x) => x.map((y, j) => (j === i ? { ...y, name: e.target.value } : y)))} aria-label={t('common.name')} />
+              <span className="td-ctl">
+                <button type="button" className="iconbtn !bg-transparent !text-[var(--red)]" disabled={slots.length <= 1} onClick={() => setSlots((x) => x.filter((_, j) => j !== i))} aria-label={`${t('common.delete')}: ${s.name}`}><Icon name="minus" /></button>
+                <button type="button" className="iconbtn up" disabled={i === 0} onClick={() => move(s.id, -1)} aria-label={t('today.custom.up', { name: s.name })}><Icon name="chevronDown" /></button>
+                <button type="button" className="iconbtn" disabled={i === slots.length - 1} onClick={() => move(s.id, 1)} aria-label={t('today.custom.down', { name: s.name })}><Icon name="chevronDown" /></button>
+              </span>
+            </div>
+          )
+        })}
         <button className="lrow tap acc" onClick={() => setSlots((x) => [...x, { id: `meal_${Date.now().toString(36)}`, name: t('settings.addMeal') }])} disabled={slots.length >= 10}>
           <span className="lrow-i"><Icon name="plus" /></span>
           <span className="lrow-t">{t('settings.addMeal')}</span>
         </button>
       </Section>
+      <Sheet open={!!picked} onClose={() => setPicking(null)} title={picked && t('settings.mealIcon', { name: picked.name })}>
+        {picked && (
+          <div className="icon-grid" role="radiogroup" aria-label={t('settings.mealIcon', { name: picked.name })}>
+            {MEAL_ICONS.map((name) => {
+              const on = mealIcon(picked.id, picked.name, picked.icon) === name
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  aria-label={t(`micon.${name}` as MessageKey)}
+                  className={'icon-pick press' + (on ? ' on' : '')}
+                  style={{ '--tint': MEAL_TINT[name] } as React.CSSProperties}
+                  onClick={() => {
+                    setSlots((x) => x.map((y) => (y.id === picked.id ? { ...y, icon: name } : y)))
+                    setPicking(null)
+                  }}
+                >
+                  <Icon name={name} />
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </Sheet>
       <div className={'save-bar' + (dirty ? ' show' : '')}>
-        <button className="btn primary" disabled={!dirty || slots.some((s) => !s.name.trim())} onClick={() => patch({ settings: { mealSlots: slots.map((s) => ({ ...s, name: s.name.trim() })) } }).then(() => toast(t('common.saved')))}>
+        <button className="btn primary" disabled={!dirty || slots.some((s) => !s.name.trim())} onClick={() => patch({ settings: { mealSlots: slots.map((s) => ({ ...s, name: s.name.trim() })) } }).then(() => { invalidate('/api/v1/diary/'); toast(t('common.saved')) })}>
           {t('common.save')}
         </button>
       </div>
@@ -670,6 +712,16 @@ function GeneralPage() {
           <span className="lrow-m"><span className="lrow-t">{t('settings.energy')}</span></span>
           <span style={{ width: 120 }}><Segmented value={user.energyUnit} onChange={(v) => patch({ energyUnit: v })} options={[{ value: 'kcal', label: 'kcal' }, { value: 'kj', label: 'kJ' }]} /></span>
         </div>
+      </Section>
+      <Section>
+        <SelectRow
+          icon="calendar"
+          tint="var(--red)"
+          title={t('settings.weekStart')}
+          value={weekStartOf(user.settings)}
+          options={WEEK_STARTS.map((d) => ({ value: d, label: new Intl.DateTimeFormat(intlLocale(user.locale), { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 9, 4 + d))).replace(/^./, (c) => c.toUpperCase()) }))}
+          onChange={(d) => patch({ settings: { weekStart: d } }).then(() => invalidate('/api/v1/analytics/'))}
+        />
       </Section>
       <Section footer={t('settings.dayStartHint')}>
         <SelectRow

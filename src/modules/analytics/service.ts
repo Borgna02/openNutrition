@@ -1,6 +1,8 @@
 // Historical insights from logged data only. Averages are taken over days that have at least
 // one entry (and say so); a day whose energy total is a lower bound is marked incomplete.
 
+import { nutrientGoals } from '@/lib/nutrientGoals'
+import { startOfWeek, weekStartOf, type WeekStart } from '@/lib/week'
 import { and, asc, eq, gte, lte, sql, type SQL } from 'drizzle-orm'
 import { MEASURE_KINDS } from '@/lib/measurements'
 import { findPatterns } from '@/lib/patterns'
@@ -42,12 +44,8 @@ export function isoWeek(date: string): string {
   return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`
 }
 
-/** The Monday of the week a date is in. */
-function weekStart(date: string): string {
-  const d = new Date(date + 'T00:00:00Z')
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7))
-  return d.toISOString().slice(0, 10)
-}
+/** Same key for a week that starts on Sunday or Saturday: the ISO week most of it lies in. */
+const weekKey = (date: string, start: WeekStart) => isoWeek(new Date(Date.parse(startOfWeek(date, start) + 'T12:00:00Z') + 3 * 86_400_000).toISOString().slice(0, 10))
 
 function pick(n: NutrientMap): NutrientMap {
   const out: NutrientMap = {}
@@ -103,7 +101,8 @@ function byDate<T extends { date: string }>(rows: T[]) {
 export async function history(db: Db, user: User, from: string, to: string) {
   // the first week and month of the range are shown whole, not cut where the range starts (a range that
   // begins on a Wednesday would otherwise average that week over two days): they are read from their start
-  const wFrom = weekStart(from)
+  const first = weekStartOf(user.settings)
+  const wFrom = startOfWeek(from, first)
   const mFrom = from.slice(0, 8) + '01'
   const lo = wFrom < mFrom ? wFrom : mFrom
   const entries = await db
@@ -170,7 +169,7 @@ export async function history(db: Db, user: User, from: string, to: string) {
     from,
     to,
     days,
-    weeks: averages(dayRows.filter((d) => d.date >= wFrom), (d) => isoWeek(d.date)),
+    weeks: averages(dayRows.filter((d) => d.date >= wFrom), (d) => weekKey(d.date, first)),
     months: averages(dayRows.filter((d) => d.date >= mFrom), (d) => d.date.slice(0, 7)),
     consistency: {
       days: days.length,
@@ -340,8 +339,10 @@ export async function nutrientReport(db: Db, user: User, from: string, to: strin
   const totalEnergy = entries.reduce((a, e) => a + (e.nutrients.energy ?? 0), 0)
   const items = DRI_CODES.map((code) => {
     const base = referenceFor(code, sex, age)!
-    const own = user.settings.nutrientRefs?.[code]
-    const ref = own ? { ...base, value: own } : base
+    const goal = nutrientGoals(user.settings)[code]
+    // your own number: a ceiling for what is a limit anyway (sodium), else what to reach
+    const own = base.limit ? goal?.max : goal?.min
+    const ref = { ...base, value: own ?? base.value, ul: base.limit ? base.ul : (goal?.max ?? base.ul) }
     let food = 0
     let known = 0
     const bySource = new Map<string, number>()
@@ -395,7 +396,7 @@ const sourcesCache = new Map<string, { at: number; rows: SourceRow[] }>()
 export async function nutrientSources(db: Db, user: User, code: NutrientCode, per: '100g' | '100kcal', today: string) {
   const who = referencePerson(user.settings.profile)
   const base = referenceFor(code, who.sex, who.age)
-  const own = user.settings.nutrientRefs?.[code]
+  const own = nutrientGoals(user.settings)[code]?.min
   const ref = base && own ? { ...base, value: own } : base
   if (!ref || ref.limit) throw new HttpError(400, 'invalid_nutrient', 'No sources list for this nutrient')
   const since = new Date(Date.parse(today + 'T12:00:00Z') - 120 * 86_400_000).toISOString().slice(0, 10)

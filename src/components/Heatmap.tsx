@@ -4,6 +4,7 @@
 // with food but no target for that goal shows as logged (lowest step). Tap a day to open it.
 import { useEffect, useRef } from 'react'
 import { addDays, localISO } from '@/lib/client/format'
+import { startOfWeek, weekOrder, type WeekStart } from '@/lib/week'
 
 export interface HeatDay {
   date: string
@@ -32,17 +33,20 @@ export function Heatmap({
   more,
   overIsBad,
   overLabel,
+  weekStart = 1,
 }: {
   days: HeatDay[]
   onDay?: (iso: string) => void
   monthName: (m: number) => string
-  dayName: (dow: number) => string
+  /** 0 = Sunday to 6 = Saturday */
+  dayName: (weekday: number) => string
   title: (d: HeatDay) => string
   less: string
   more: string
   /** for goals that are a ceiling: days far above them get the "over" colour */
   overIsBad?: boolean
   overLabel?: string
+  weekStart?: WeekStart
 }) {
   const wrapRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -66,8 +70,7 @@ export function Heatmap({
   }, [])
   const by = new Map(days.map((d) => [d.date, d]))
   const today = localISO()
-  const dow = (iso: string) => (new Date(iso + 'T12:00:00Z').getUTCDay() + 6) % 7 // Monday first
-  const end = addDays(today, -dow(today))
+  const end = startOfWeek(today, weekStart)
   const start = addDays(end, -52 * 7)
   const months: React.ReactNode[] = []
   const cols: React.ReactNode[] = []
@@ -99,7 +102,7 @@ export function Heatmap({
       <div className="hm-wrap" ref={wrapRef}>
         <div className="hm-months" style={{ marginInlineStart: 30 }}>{months}</div>
         <div className="hm-body">
-          <div className="hm-days">{[0, 1, 2, 3, 4, 5, 6].map((i) => <span key={i}>{i % 2 === 0 ? dayName(i) : ''}</span>)}</div>
+          <div className="hm-days">{weekOrder(weekStart).map((d, i) => <span key={d}>{i % 2 === 0 ? dayName(d) : ''}</span>)}</div>
           <div className="hm-grid">{cols}</div>
         </div>
       </div>

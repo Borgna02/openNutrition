@@ -8,10 +8,9 @@ import { Section } from '@/components/ui'
 import { useApi } from '@/lib/client/api'
 import type { Totals } from '@/lib/client/types'
 import { newPlanId, MAX_PLAN, type MealPlanItem } from '@/lib/mealPlan'
+import { weekOrder, weekStartOf } from '@/lib/week'
 import { usePatchMe } from './usePatchMe'
 
-/** the week from Monday, as the chips show it (0 = Sunday) */
-const WEEK = [1, 2, 3, 4, 5, 6, 0]
 const same = (a: number[], b: number[]) => a.length === b.length && a.every((d) => b.includes(d))
 
 export function PlanPage() {
@@ -19,6 +18,7 @@ export function PlanPage() {
   const patch = usePatchMe()
   const saved = useApi<{ items: { id: string; name: string; items: unknown[]; totals: Totals }[] }>('/api/v1/saved-meals')
   const plan = user.settings.mealPlan ?? []
+  const week = weekOrder(weekStartOf(user.settings))
   const slots = user.settings.mealSlots
   const [mealId, setMealId] = useState('')
   const [slot, setSlot] = useState(slots[0]?.id ?? '')
@@ -27,7 +27,7 @@ export function PlanPage() {
   const dayName = (d: number) => fmt.date(`2026-10-${18 + d}`, { weekday: 'short' })
   const slotName = (id: string) => slots.find((s) => s.id === id)?.name ?? id
   const daysText = (d: number[]) =>
-    d.length === 7 ? t('mplan.everyDay') : same(d, [1, 2, 3, 4, 5]) ? t('mplan.weekdays') : same(d, [0, 6]) ? t('mplan.weekend') : WEEK.filter((x) => d.includes(x)).map(dayName).join(', ')
+    d.length === 7 ? t('mplan.everyDay') : same(d, [1, 2, 3, 4, 5]) ? t('mplan.weekdays') : same(d, [0, 6]) ? t('mplan.weekend') : week.filter((x) => d.includes(x)).map(dayName).join(', ')
   const save = (next: MealPlanItem[]) => patch({ settings: { mealPlan: next } })
   const set = (id: string, change: Partial<MealPlanItem>) => void save(plan.map((p) => (p.id === id ? { ...p, ...change } : p)))
   const toggle = (list: number[], d: number) => (list.includes(d) ? list.filter((x) => x !== d) : [...list, d])
@@ -60,7 +60,7 @@ export function PlanPage() {
                   {slots.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
                 <div className="chips !flex-wrap">
-                  {WEEK.map((d) => (
+                  {week.map((d) => (
                     <button key={d} type="button" className={'chip' + (p.days.includes(d) ? ' on' : '')} aria-pressed={p.days.includes(d)} disabled={p.days.length === 1 && p.days.includes(d)} onClick={() => set(p.id, { days: toggle(p.days, d) })}>
                       {dayName(d)}
                     </button>
@@ -84,7 +84,7 @@ export function PlanPage() {
               {slots.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
             <div className="chips !flex-wrap">
-              {WEEK.map((d) => (
+              {week.map((d) => (
                 <button key={d} type="button" className={'chip' + (days.includes(d) ? ' on' : '')} aria-pressed={days.includes(d)} onClick={() => setDays((x) => toggle(x, d))}>
                   {dayName(d)}
                 </button>

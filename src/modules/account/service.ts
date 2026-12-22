@@ -3,6 +3,7 @@ import { ACCENT_IDS } from '@/lib/accent'
 import { cleanToday } from '@/lib/todayLayout'
 import { cleanPlan, MAX_PLAN } from '@/lib/mealPlan'
 import { offCountryTag } from '@/lib/offCountry'
+import { cleanGoals } from '@/lib/nutrientGoals'
 import { cleanStats } from '@/lib/statsLayout'
 import { cleanOverview } from '@/lib/overviewLayout'
 import path from 'node:path'
@@ -160,7 +161,7 @@ export async function login(db: Db, input: z.infer<typeof loginSchema>): Promise
 /** a real clock time, 00:00 to 23:59 */
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/
 
-const mealSlot = z.object({ id: z.string().regex(/^[a-z0-9_-]{1,32}$/), name: z.string().trim().min(1).max(40) })
+const mealSlot = z.object({ id: z.string().regex(/^[a-z0-9_-]{1,32}$/), name: z.string().trim().min(1).max(40), icon: z.string().regex(/^[a-zA-Z]{1,24}$/).optional() })
 
 export const updateMeSchema = z.object({
   displayName: z.string().trim().min(1).max(60).optional(),
@@ -194,6 +195,9 @@ export const updateMeSchema = z.object({
       dayTargets: z.object({ enabled: z.boolean(), source: z.enum(['weekdays', 'opengym', 'custom']), weekdays: z.array(z.number().int().min(0).max(6)).max(7).transform((w) => [...new Set(w)]), extraKcal: z.number().int().min(50).max(1000), perDay: z.array(z.number().int().min(-1500).max(1500)).length(7).optional() }).optional(),
       checkIn: z.object({ kgPerWeek: z.number().min(-1.5).max(1).optional(), pctPerWeek: z.number().min(-1.5).max(1).optional(), paused: z.boolean().optional(), taper: z.boolean().optional() }).optional(),
       dayStartHour: z.number().int().min(0).max(6).optional(),
+      weekStart: z.union([z.literal(0), z.literal(1), z.literal(6)]).optional(),
+      /** at least and at most, per nutrient; junk dropped (lib/nutrientGoals.ts) */
+      nutrientGoals: z.record(z.string().max(40), z.object({ min: z.number().positive().max(100000).optional(), max: z.number().positive().max(100000).optional() })).transform((v) => cleanGoals(v)).optional(),
       macroPerKg: z.object({ protein: z.number().min(0.5).max(4).optional(), fat: z.number().min(0.3).max(2.5).optional() }).nullable().optional(),
       /** your own reference for a vitamin or mineral (a doctor's iron target), instead of the adult value */
       nutrientRefs: z.partialRecord(z.enum(DRI_CODES as [NutrientCode, ...NutrientCode[]]), z.number().positive().max(100000)).optional(),

@@ -3,6 +3,7 @@ import { unitWord } from '@/components/units'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
+import { weekOrder, weekStartOf } from '@/lib/week'
 import { useApp } from '@/components/AppProvider'
 import { SwipeRow } from '@/components/SwipeRow'
 import Icon from '@/components/Icon'
@@ -335,7 +336,6 @@ function FindSheet({ open, onClose, onOpen }: { open: boolean; onClose: () => vo
   )
 }
 
-const DAYS = [1, 2, 3, 4, 5, 6, 0]
 const CAT_TINT: Record<string, string> = {
   creatine: 'var(--blue)',
   protein: 'var(--orange)',
@@ -348,7 +348,7 @@ const CAT_TINT: Record<string, string> = {
 }
 
 function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: Supplement; item: StackItem | null; mode: 'log' | 'manage' } | null; date: string; onClose: () => void; onChanged: () => void }) {
-  const { t } = useApp()
+  const { t, user } = useApp()
   const item = data?.item ?? null
   const [servings, setServings] = useState<number | null>(item?.schedule?.servings ?? 1)
   const [times, setTimes] = useState<string[]>(item?.schedule?.times ?? [])
@@ -437,7 +437,7 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
           <div className="lbl">{t('supp.days')}</div>
           <div className="flex flex-wrap gap-1.5 mb-3">
             <button className={'chip' + (days.length === 0 ? ' on' : '')} onClick={() => setDays([])}>{t('supp.everyDay')}</button>
-            {DAYS.map((d) => (
+            {weekOrder(weekStartOf(user.settings)).map((d) => (
               <button key={d} className={'chip' + (days.includes(d) ? ' on' : '')} aria-pressed={days.includes(d)} onClick={() => setDays((x) => (x.includes(d) ? x.filter((y) => y !== d) : [...x, d]))}>{dayNames[d]}</button>
             ))}
           </div>

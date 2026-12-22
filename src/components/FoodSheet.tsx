@@ -399,7 +399,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
       {/* where it goes */}
       <div className="fs-where">
         <label className="pill-select">
-          <Icon name={mealIcon(mealSlot, mealName)} />
+          <Icon name={mealIcon(mealSlot, mealName, user.settings.mealSlots.find((m) => m.id === mealSlot)?.icon)} />
           <span className="truncate">{mealName}</span>
           <Icon name="chevronDown" />
           <select value={mealSlot} onChange={(e) => setMealSlot(e.target.value)} aria-label={t('food.meal')}>
@@ -439,7 +439,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
             )}
           </p>
           {food.source === 'off' && food.foodId && !entry && (
-            <button className="btn plain mt-2" disabled={busy} onClick={() => void refresh()}><Icon name="rotate" /> {t('food.refresh')}</button>
+            <button className="btn plain mt-2" disabled={busy} onClick={() => void refresh()}><Icon name="arrowsCycle" /> {t('food.refresh')}</button>
           )}
           {food.source === 'user' && food.foodId && (food.createdBy === user.id || user.role === 'admin') && (
             <Link className="btn plain mt-2" href={`/contribute?edit=${food.foodId}`}><Icon name="pencil" /> {t('contribute.edit')}</Link>

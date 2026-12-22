@@ -10,6 +10,7 @@ import { ringColor, ringSpecs, userRings, type RingConf, type RingValues } from 
 import { useApp } from '@/components/AppProvider'
 import Icon from '@/components/Icon'
 import { Segmented } from '@/components/ui'
+import { startOfWeek, weekStartOf } from '@/lib/week'
 import { useApi } from '@/lib/client/api'
 import { addDays, localISO } from '@/lib/client/format'
 import { useSwipeNav } from '@/lib/client/useSwipeNav'
@@ -19,8 +20,6 @@ import { intlLocale } from '@/i18n/locales'
 type View = 'week' | 'month' | 'year'
 type RingDay = RingValues & { date: string; logged: boolean; partial: string[] }
 
-const dow = (iso: string) => (new Date(iso + 'T12:00:00Z').getUTCDay() + 6) % 7 // Monday = 0
-const weekStart = (iso: string) => addDays(iso, -dow(iso))
 const monthStart = (iso: string) => iso.slice(0, 8) + '01'
 const addMonths = (iso: string, n: number) => {
   const d = new Date(monthStart(iso) + 'T12:00:00Z')
@@ -29,7 +28,7 @@ const addMonths = (iso: string, n: number) => {
 }
 const monthEnd = (iso: string) => addDays(addMonths(iso, 1), -1)
 
-function range(view: View, anchor: string): [string, string] {
+function range(view: View, anchor: string, weekStart: (iso: string) => string): [string, string] {
   if (view === 'week') return [weekStart(anchor), addDays(weekStart(anchor), 6)]
   if (view === 'month') return [weekStart(monthStart(anchor)), addDays(weekStart(monthEnd(anchor)), 6)]
   return [anchor.slice(0, 4) + '-01-01', anchor.slice(0, 4) + '-12-31']
@@ -43,7 +42,9 @@ export default function CalendarPage() {
   const view = (['week', 'month', 'year'].includes(params.get('view') ?? '') ? params.get('view') : 'month') as View
   const anchor = /^\d{4}-\d{2}-\d{2}$/.test(params.get('d') ?? '') ? params.get('d')! : today
   const selected = params.get('sel')
-  const [from, to] = range(view, anchor)
+  const first = weekStartOf(user.settings)
+  const weekStart = (iso: string) => startOfWeek(iso, first)
+  const [from, to] = range(view, anchor, weekStart)
   const data = useApi<{ days: RingDay[] }>(`/api/v1/analytics/rings?from=${from}&to=${to}`)
   const training = useApi<{ linked: boolean; workouts: { d: string; name: string; minutes: number | null }[] }>(`/api/v1/integration/opengym/training?from=${from}&to=${to}`)
   const trained = new Map((training.data?.workouts ?? []).map((w) => [w.d, w]))
@@ -61,7 +62,7 @@ export default function CalendarPage() {
 
   const monthName = (iso: string, long = true) => new Intl.DateTimeFormat(locale, { month: long ? 'long' : 'short', timeZone: 'UTC' }).format(new Date(iso + 'T12:00:00Z'))
   const title = view === 'year' ? anchor.slice(0, 4) : view === 'month' ? `${monthName(anchor)} ${anchor.slice(0, 4)}` : `${monthName(weekStart(anchor))} ${weekStart(anchor).slice(0, 4)}`
-  const weekdays = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(locale, { weekday: 'narrow', timeZone: 'UTC' }).format(new Date(addDays('2026-10-05', i) + 'T12:00:00Z')))
+  const weekdays = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(locale, { weekday: 'narrow', timeZone: 'UTC' }).format(new Date(addDays(weekStart('2026-10-07'), i) + 'T12:00:00Z')))
   const inCurrent = today >= from && today <= to && (view !== 'month' || today.slice(0, 7) === anchor.slice(0, 7))
   const sel = selected ? byDate.get(selected) : undefined
 

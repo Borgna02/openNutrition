@@ -5,6 +5,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Fragment, useMemo, useState } from 'react'
+import { weekStartOf } from '@/lib/week'
 import { missingText } from '@/lib/client/checkin'
 import { useApp } from '@/components/AppProvider'
 import { DataTable } from '@/components/charts'
@@ -82,7 +83,7 @@ export default function StatsPage() {
   const switching = !h.data && !!kept
   const locale = intlLocale(user.locale)
   const monthName = (m: number) => new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, m, 15)))
-  const dayName = (i: number) => new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 9, 5 + i)))
+  const dayName = (i: number) => new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 9, 4 + i)))
   const short = (d: string) => fmt.date(d, { weekday: 'short', day: 'numeric', month: 'short' })
   const metricName = (m: RingMetric) => (m === 'supplements' ? t('tab.supplements') : t(`nutrient.${m}` as MessageKey))
   const colorOf = (m: string, fallback = 'var(--acc)') => {
@@ -199,6 +200,7 @@ export default function StatsPage() {
                   more={t('insights.more')}
                   overIsBad={heatMetric === 'energy' || heatMetric === 'fat' || heatMetric === 'carbohydrate'}
                   overLabel={t('insights.over')}
+                  weekStart={weekStartOf(user.settings)}
                 />
               ) : (
                 <Skeleton h={110} />

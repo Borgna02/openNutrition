@@ -20,14 +20,14 @@ const page = (id: string, title: MessageKey, keys: (MessageKey | [MessageKey, Pa
 ]
 
 export const SETTINGS_INDEX: SettingsEntry[] = [
-  ...page('targets', 'settings.targets', ['settings.recalc', 'how.title', 'dayT.title', 'split.title', 'perKg.enable', 'settings.targetsHistory']),
+  ...page('targets', 'settings.targets', ['settings.recalc', 'how.title', 'dayT.title', 'split.title', 'perKg.enable', 'ngoal.title', 'settings.targetsHistory']),
   ...page('rings', 'rings.title', ['rings.add', 'rings.colour', 'rings.goal']),
   ...page('drinks', 'drinks.title', ['drinks.goal', 'drinks.reminders', 'fast.title']),
-  ...page('meals', 'settings.meals', ['settings.addMeal']),
+  ...page('meals', 'settings.meals', ['settings.addMeal', 'settings.mealOrder']),
   { href: '/settings/plan', key: 'mplan.title', page: 'settings.meals' },
   { href: '/supplements', key: 'tab.supplements' },
   ...page('notifications', 'notif.title', ['notif.reminders', 'drinks.push.enable', 'supp.remind', 'push.log.setting', 'push.weigh.setting', 'push.protein.setting', 'push.week.setting', 'notif.quiet', 'notif.test']),
-  ...page('general', 'settings.general', ['settings.language', 'offc.title', 'allergen.title', 'settings.units', 'settings.unitSystem', 'settings.energy', 'settings.dayStart']),
+  ...page('general', 'settings.general', ['settings.language', 'offc.title', 'allergen.title', 'settings.units', 'settings.unitSystem', 'settings.energy', 'settings.weekStart', 'settings.dayStart']),
   ...page('look', 'look.title', ['settings.theme', 'look.accent', 'look.textSize', 'look.motion']),
   { href: '/settings/today', key: 'today.custom.title', page: 'look.title' },
   { href: '/settings/today', key: 'ovs.compact', page: 'today.custom.title' },

@@ -23,7 +23,7 @@ export default function AddPage() {
       <Header title={t('add.title')} back={{ label: t('common.back'), to: '/' }} />
       <div className="fs-where -mt-2" data-tour="add-where">
         <label className="pill-select">
-          <Icon name={mealIcon(meal, user.settings.mealSlots.find((m) => m.id === meal)?.name)} />
+          <Icon name={mealIcon(meal, user.settings.mealSlots.find((m) => m.id === meal)?.name, user.settings.mealSlots.find((m) => m.id === meal)?.icon)} />
           <span className="truncate">{user.settings.mealSlots.find((m) => m.id === meal)?.name ?? meal}</span>
           <Icon name="chevronDown" />
           <select value={meal} onChange={(e) => set({ meal: e.target.value })} aria-label={t('food.meal')}>
