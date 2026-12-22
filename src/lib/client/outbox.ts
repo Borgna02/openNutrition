@@ -13,7 +13,7 @@ import type { NutrientMap } from '@/lib/nutrients/registry'
 import type { Day, Entry, StackItem } from './types'
 
 export type Preview =
-  | { kind: 'entry'; date: string; mealSlot: string; name: string; brand?: string | null; amount: number; unit: string; nutrients: NutrientMap; ml?: number }
+  | { kind: 'entry'; date: string; mealSlot: string; name: string; brand?: string | null; amount: number; unit: string; nutrients: NutrientMap; ml?: number; savedMealId?: string }
   | { kind: 'remove'; id: string }
   | { kind: 'duplicate'; id: string }
   | { kind: 'patch'; id: string; amount?: number; unit?: string; mealSlot?: string }
@@ -43,6 +43,7 @@ const QUEUEABLE: [string, RegExp][] = [
   ['DELETE', /^\/api\/v1\/diary\/entries\/[^/]+$/],
   ['POST', /^\/api\/v1\/diary\/entries\/[^/]+\/duplicate$/],
   ['POST', /^\/api\/v1\/diary\/copy$/],
+  ['POST', /^\/api\/v1\/saved-meals\/[^/]+\/log$/],
   ['POST', /^\/api\/v1\/intakes$/],
   ['DELETE', /^\/api\/v1\/intakes\/[^/]+$/],
   ['POST', /^\/api\/v1\/body-weights$/],
@@ -202,6 +203,8 @@ function pendingEntry(id: string, p: Extract<Preview, { kind: 'entry' }>): Entry
     mealSlot: p.mealSlot,
     foodId: null,
     recipeId: null,
+    // a planned meal logged offline counts as eaten right away
+    savedMealId: p.savedMealId ?? null,
     sourceKind: 'pending',
     name: p.name,
     brand: p.brand ?? null,

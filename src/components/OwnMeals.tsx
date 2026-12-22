@@ -1,0 +1,258 @@
+'use client'
+// The person's own recipes and saved meals in the food browser: the two lists (with tag chips and
+// a search field once they grow), and the same rows as hits in the food search.
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useMemo, useState } from 'react'
+import { useApp } from './AppProvider'
+import type { SheetFood } from './FoodSheet'
+import Icon from './Icon'
+import { TagField, useKnownTags } from './TagField'
+import { Empty, ErrorBox, Sheet, Skeleton, toast, errorText } from './ui'
+import { api, invalidate, useApi } from '@/lib/client/api'
+import { localISO } from '@/lib/client/format'
+import { searchOwn } from '@/lib/ownSearch'
+import { addTags, hasTag, tagKey, tagsIn } from '@/lib/tags'
+import type { Food, Totals } from '@/lib/client/types'
+
+interface RecipeDto {
+  id: string
+  name: string
+  servings: number
+  /** missing in an answer the device cached before there were tags */
+  tags?: string[]
+  ingredients?: { name: string }[]
+  nutrition: { perServing: Food['nutrients']; weightG: number | null; flags: Food['nutrientFlags'] }
+}
+interface SavedMealDto {
+  id: string
+  name: string
+  tags?: string[]
+  items: unknown[]
+  totals: Totals
+}
+
+const ingredientNames = (r: RecipeDto) => (r.ingredients ?? []).map((i) => i.name)
+/** From here on a list gets its own search field. */
+const SEARCH_FROM = 9
+/** Hits of one's own shown above the catalogue before "Show more". */
+const FIRST_HITS = 4
+
+function RecipeRow({ r, onPick }: { r: RecipeDto; onPick: (f: SheetFood) => void }) {
+  const { t, fmt } = useApp()
+  const n = r.nutrition
+  return (
+    <div className="lrow">
+      <button
+        className="lrow-m text-start"
+        onClick={() =>
+          onPick({
+            foodId: null,
+            recipeId: r.id,
+            name: r.name,
+            brand: null,
+            source: 'recipe',
+            // the server recomputes from the recipe; this basis drives the live preview
+            basis: n.weightG
+              ? { basisUnit: 'g', nutrients: Object.fromEntries(Object.entries(n.perServing).map(([k, v]) => [k, ((v as number) * r.servings * 100) / n.weightG!])), flags: n.flags, servings: [{ id: 'portion', label: t('recipe.perPortion'), quantity: n.weightG / r.servings, unit: 'g' }], defaultServingId: 'portion' }
+              : { basisUnit: 'serving', nutrients: n.perServing, flags: n.flags, servings: [{ id: 'portion', label: t('recipe.perPortion'), quantity: 1, unit: 'serving' }], defaultServingId: 'portion' },
+            license: null,
+            attribution: t('source.recipe'),
+          })
+        }
+      >
+        <span className="lrow-t">{r.name}</span>
+        <span className="lrow-s">{n.perServing.energy !== undefined ? fmt.energy(n.perServing.energy) : '?'} · {t('recipe.perPortion')}</span>
+      </button>
+      <Link className="iconbtn !bg-transparent" href={`/recipes/${r.id}`} aria-label={t('common.edit')}><Icon name="pencil" /></Link>
+    </div>
+  )
+}
+
+function MealRow({ m, date, meal, onEdit }: { m: SavedMealDto; date: string; meal: string; onEdit: () => void }) {
+  const { t, fmt } = useApp()
+  const router = useRouter()
+  const [busy, setBusy] = useState(false)
+  async function log() {
+    setBusy(true)
+    try {
+      await api(`/api/v1/saved-meals/${m.id}/log`, { hint: { name: m.name, nutrients: m.totals.totals }, body: { date, mealSlot: meal } })
+      invalidate('/api/v1/diary/', '/api/v1/analytics/', '/api/v1/foods/recent', '/api/v1/foods/frequent')
+      toast(t('add.logged', { name: m.name }))
+      router.push(date === localISO() ? '/' : `/?date=${date}`)
+    } catch (e) {
+      toast(errorText(e, t), true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="lrow">
+      <span className="lrow-m">
+        <span className="lrow-t">{m.name}</span>
+        <span className="lrow-s">{t('dash.entries', { n: m.items.length })}{m.totals.totals.energy !== undefined ? ` · ${fmt.energy(m.totals.totals.energy)}` : ''}</span>
+      </span>
+      <button className="iconbtn !bg-transparent" onClick={onEdit} aria-label={t('common.edit')}><Icon name="pencil" /></button>
+      <button className="btn tinted xs" disabled={busy} onClick={() => void log()}>{t('add.logMeal')}</button>
+    </div>
+  )
+}
+
+/** Rename a saved meal, tag it or delete it. Its id stays, so the meal plan and the diary keep pointing at it. */
+function MealSheet({ meal, onClose }: { meal: SavedMealDto | null; onClose: () => void }) {
+  const { t } = useApp()
+  return (
+    <Sheet open={!!meal} onClose={onClose} title={t('meals.edit')}>
+      {meal && <MealForm key={meal.id} meal={meal} onClose={onClose} />}
+    </Sheet>
+  )
+}
+
+function MealForm({ meal, onClose }: { meal: SavedMealDto; onClose: () => void }) {
+  const { t } = useApp()
+  const known = useKnownTags()
+  const [name, setName] = useState(meal.name)
+  const [tags, setTags] = useState(meal.tags ?? [])
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function run(work: () => Promise<unknown>, done: string) {
+    setBusy(true)
+    try {
+      await work()
+      invalidate('/api/v1/saved-meals')
+      toast(done)
+      onClose()
+    } catch (e) {
+      toast(errorText(e, t), true)
+      setBusy(false)
+    }
+  }
+  const save = () => run(() => api(`/api/v1/saved-meals/${meal.id}`, { method: 'PATCH', body: { name: name.trim(), tags: addTags(tags, draft, known) } }), t('common.saved'))
+  const remove = () => window.confirm(t('meals.deleteConfirm', { name: meal.name })) && void run(() => api(`/api/v1/saved-meals/${meal.id}`, { method: 'DELETE' }), t('common.deleted'))
+  return (
+    <>
+      <label className="lbl" htmlFor="sm-name">{t('common.name')}</label>
+      <input id="sm-name" className="field on2 mb-4" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+      <TagField id="sm-tags" tags={tags} draft={draft} known={known} onTags={setTags} onDraft={setDraft} />
+      <button className="btn danger mt-4" disabled={busy} onClick={remove}><Icon name="trash" /> {t('common.delete')}</button>
+      <div className="sheet-foot">
+        <button className="btn primary" disabled={busy || !name.trim()} onClick={() => void save()}>{t('common.save')}</button>
+      </div>
+    </>
+  )
+}
+
+/** What a list shows after its search field and its tag chips, and those controls themselves. */
+function useListFilter<T extends { name: string; tags?: string[] }>(items: T[] | undefined, placeholder: string, more?: (x: T) => string[]) {
+  const { t } = useApp()
+  const [q, setQ] = useState('')
+  const [picked, setPicked] = useState<string | null>(null)
+  const all = items ?? []
+  const tags = tagsIn(all)
+  // a tag that is gone from the list (edited away) no longer filters it
+  const tag = tags.find((x) => picked !== null && tagKey(x) === tagKey(picked)) ?? null
+  const searchable = all.length >= SEARCH_FROM
+  const tagged = tag === null ? all : all.filter((x) => hasTag(x, tag))
+  const shown = searchable && q.trim() ? searchOwn(q, tagged, more) : tagged
+  const controls = (
+    <>
+      {searchable && <input className="field mb-3" type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} aria-label={placeholder} />}
+      {tags.length > 0 && (
+        <div className="chips mb-3" role="group" aria-label={t('tags.filter')}>
+          {tags.map((x) => <button key={tagKey(x)} type="button" className={'chip' + (x === tag ? ' on' : '')} aria-pressed={x === tag} onClick={() => setPicked(x === tag ? null : x)}>{x}</button>)}
+        </div>
+      )}
+      {all.length > 0 && shown.length === 0 && <Empty icon="magnifier" title={t('add.noneMatch')} />}
+    </>
+  )
+  return { shown, controls }
+}
+
+export function Recipes({ onPick }: { onPick: (f: SheetFood) => void }) {
+  const { t } = useApp()
+  const r = useApi<{ items: RecipeDto[] }>('/api/v1/recipes')
+  const { shown, controls } = useListFilter(r.data?.items, t('add.searchRecipes'), ingredientNames)
+  if (r.error && !r.data) return <ErrorBox error={r.error} onRetry={r.reload} t={t} />
+  if (r.data && !r.data.items.length)
+    return <Empty icon="book" title={t('add.noRecipes')} action={<Link href="/recipes/new" className="btn tinted sm">{t('add.newRecipe')}</Link>}>{t('add.recipesHint')}</Empty>
+  return (
+    <>
+      {controls}
+      <section className="sect-b">
+        {!r.data ? <Skeleton h={56} /> : shown.map((x) => <RecipeRow key={x.id} r={x} onPick={onPick} />)}
+        <Link href="/recipes/new" className="lrow tap acc">
+          <span className="lrow-i"><Icon name="plus" /></span>
+          <span className="lrow-t">{t('add.newRecipe')}</span>
+        </Link>
+      </section>
+    </>
+  )
+}
+
+export function SavedMeals({ date, meal }: { date: string; meal: string }) {
+  const { t } = useApp()
+  const r = useApi<{ items: SavedMealDto[] }>('/api/v1/saved-meals')
+  const [editing, setEditing] = useState<SavedMealDto | null>(null)
+  const { shown, controls } = useListFilter(r.data?.items, t('add.searchMeals'))
+  if (r.error && !r.data) return <ErrorBox error={r.error} onRetry={r.reload} t={t} />
+  if (!r.data) return <Skeleton h={56} />
+  return (
+    <>
+      {r.data.items.length === 0 && <Empty icon="bookmark" title={t('add.noMeals')}>{t('foods.mealsHint')}</Empty>}
+      {controls}
+      {shown.length > 0 && <section className="sect-b">{shown.map((m) => <MealRow key={m.id} m={m} date={date} meal={meal} onEdit={() => setEditing(m)} />)}</section>}
+      <MealSheet meal={editing} onClose={() => setEditing(null)} />
+    </>
+  )
+}
+
+export interface OwnHits {
+  recipes: RecipeDto[]
+  meals: SavedMealDto[]
+}
+
+/** Both lists as the device has them; asking early means the search has them when it starts. */
+export function useOwnLists(on: boolean, withMeals: boolean) {
+  const recipes = useApi<{ items: RecipeDto[] }>(on ? '/api/v1/recipes' : null).data?.items
+  const meals = useApi<{ items: SavedMealDto[] }>(on && withMeals ? '/api/v1/saved-meals' : null).data?.items
+  return { recipes, meals }
+}
+
+/**
+ * The person's own recipes (and saved meals, when a meal is being filled) that match the food
+ * search. Searched on the device, so it works offline too.
+ */
+export function useOwnHits(q: string, withMeals: boolean): OwnHits {
+  const { recipes, meals } = useOwnLists(!!q, withMeals)
+  return useMemo(() => ({ recipes: searchOwn(q, recipes ?? [], ingredientNames), meals: searchOwn(q, meals ?? []) }), [q, recipes, meals])
+}
+
+export function OwnResults({ q, hits, date, meal, onPick }: { q: string; hits: OwnHits; date: string; meal: string; onPick: (f: SheetFood) => void }) {
+  const { t } = useApp()
+  const [all, setAll] = useState(false)
+  const [editing, setEditing] = useState<SavedMealDto | null>(null)
+  // both kinds in one order: what has the query in its name before a recipe that only contains it
+  const rows = useMemo(() => {
+    const own = [...hits.recipes.map((r) => ({ name: r.name, r, m: null })), ...hits.meals.map((m) => ({ name: m.name, r: null, m }))]
+    return searchOwn(q, own, (x) => (x.r ? ingredientNames(x.r) : []))
+  }, [q, hits])
+  const title = [hits.recipes.length ? t('add.tab.recipes') : null, hits.meals.length ? t('add.tab.meals') : null].filter(Boolean).join(' · ')
+  return (
+    <>
+      {rows.length > 0 && (
+        <>
+          <div className="sec-t !mt-0"><span>{title}</span></div>
+          <section className="sect-b mb-3" aria-label={title}>
+            {(all ? rows : rows.slice(0, FIRST_HITS)).map((x) => (x.r ? <RecipeRow key={x.r.id} r={x.r} onPick={onPick} /> : <MealRow key={x.m.id} m={x.m} date={date} meal={meal} onEdit={() => setEditing(x.m)} />))}
+            {!all && rows.length > FIRST_HITS && (
+              <button className="lrow tap acc justify-center" onClick={() => setAll(true)}>
+                <span className="lrow-t">{t('foods.more')} ({rows.length - FIRST_HITS})</span>
+              </button>
+            )}
+          </section>
+        </>
+      )}
+      <MealSheet meal={editing} onClose={() => setEditing(null)} />
+    </>
+  )
+}

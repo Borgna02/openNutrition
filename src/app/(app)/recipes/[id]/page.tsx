@@ -6,6 +6,7 @@ import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigat
 import { useMemo, useState } from 'react'
 import { useApp } from '@/components/AppProvider'
 import { FoodPicker } from '@/components/FoodPicker'
+import { TagField, useKnownTags } from '@/components/TagField'
 import { NutrientRows } from '@/components/NutrientRows'
 import Icon from '@/components/Icon'
 import { ErrorBox, Header, NumberInput, Skeleton, toast, errorText } from '@/components/ui'
@@ -14,6 +15,7 @@ import { sheetFoodFromFood } from '@/components/FoodSheet'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { computeRecipe, type NutritionBasis } from '@/lib/nutrients/calc'
 import { CORE_CODES } from '@/lib/nutrients/registry'
+import { addTags } from '@/lib/tags'
 import type { Day, Food } from '@/lib/client/types'
 import { Switch } from '@/components/ui'
 
@@ -45,6 +47,7 @@ interface RecipeDto {
   servings: number
   cookedWeightG: number | null
   notes: string | null
+  tags?: string[]
   ingredients: { id: string; foodId: string | null; amount: number; unit: string; name: string; brand: string | null; snapshot: { basisUnit: 'g' | 'ml' | 'serving'; nutrients: Food['nutrients']; flags: Food['nutrientFlags']; density: number | null; servings: Food['servings']; defaultServingId: string | null; packageQuantity: { quantity: number; unit: 'g' | 'ml' } | null } }[]
 }
 
@@ -94,6 +97,9 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
         .map((i) => ({ key: copyOf ? uuid() : i.id, foodId: i.foodId!, name: i.name, brand: i.brand, basis: { ...i.snapshot }, amount: i.amount, unit: i.unit })) ??
       fromFoods.map((e) => ({ key: e.id, foodId: e.foodId!, name: e.name, brand: e.brand, basis: { ...e.snapshot, flags: e.snapshot.flags }, amount: e.amount, unit: e.unit, entryId: e.id })),
   )
+  const [tags, setTags] = useState<string[]>(base?.tags ?? [])
+  const [tagDraft, setTagDraft] = useState('')
+  const knownTags = useKnownTags()
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
   // a recipe link: lines we could not match wait here until a food is picked for them
@@ -151,7 +157,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
     setBusy(true)
     // made from a meal, the recipe takes the place of the foods still in it (one removed here keeps its entry)
     const swap = meal && replace ? ings.filter((i) => i.amount && i.entryId).map((i) => i.entryId!) : []
-    const body = { name: name.trim(), servings, cookedWeightG: cooked, ...(source && !recipe ? { notes: source } : {}), ingredients: ings.filter((i) => i.amount).map((i) => ({ foodId: i.foodId, amount: i.amount!, unit: i.unit })), ...(meal && swap.length ? { replace: { date: meal.date, mealSlot: meal.id, entryIds: swap } } : {}) }
+    const body = { name: name.trim(), servings, cookedWeightG: cooked, tags: addTags(tags, tagDraft, knownTags), ...(source && !recipe ? { notes: source } : {}), ingredients: ings.filter((i) => i.amount).map((i) => ({ foodId: i.foodId, amount: i.amount!, unit: i.unit })), ...(meal && swap.length ? { replace: { date: meal.date, mealSlot: meal.id, entryIds: swap } } : {}) }
     try {
       if (recipe) await api(`/api/v1/recipes/${recipe.id}`, { method: 'PUT', body })
       else await api('/api/v1/recipes', { body })
@@ -190,7 +196,8 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
             <NumberInput id="r-cooked" className="field on2" value={cooked} onChange={setCooked} placeholder={t('common.optional')} />
           </div>
         </div>
-        <p className="small muted mt-2">{t('recipe.cookedWeightHint')}</p>
+        <p className="small muted mt-2 mb-3">{t('recipe.cookedWeightHint')}</p>
+        <TagField id="r-tags" tags={tags} draft={tagDraft} known={knownTags} onTags={setTags} onDraft={setTagDraft} />
       </div>
 
       {meal && (

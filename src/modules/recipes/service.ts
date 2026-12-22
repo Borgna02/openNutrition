@@ -7,6 +7,7 @@ import { recipeIngredients, recipes, type FoodSnapshot } from '@/db/schema'
 import { computeRecipe, nutrientsFor, type RecipeResult } from '@/lib/nutrients/calc'
 import { HttpError, notFound } from '@/server/http'
 import { fetchPublicText } from '@/server/publicFetch'
+import { tagsSchema } from '@/lib/tags'
 import { recipeFromHtml } from '@/lib/import/recipe'
 import { getFood } from '../foods/service'
 import { matchLine } from '../foods/match'
@@ -20,6 +21,7 @@ export const recipeSchema = z.object({
   servings: z.number().positive().max(100),
   cookedWeightG: z.number().positive().max(100000).nullish(),
   notes: z.string().max(4000).nullish(),
+  tags: tagsSchema.optional(),
   ingredients: z
     .array(z.object({ foodId: z.uuid(), amount: z.number().positive().max(100000), unit: z.string().min(1).max(40) }))
     .min(1)
@@ -53,7 +55,7 @@ export async function createRecipe(db: Db, userId: string, input: z.infer<typeof
 export async function insertRecipe(tx: Db, userId: string, input: z.infer<typeof recipeSchema>) {
   const [r] = await tx
     .insert(recipes)
-    .values({ userId, name: input.name, servings: input.servings, cookedWeightG: input.cookedWeightG ?? null, notes: input.notes ?? null })
+    .values({ userId, name: input.name, servings: input.servings, cookedWeightG: input.cookedWeightG ?? null, notes: input.notes ?? null, tags: input.tags ?? [] })
     .returning()
   await tx.insert(recipeIngredients).values(await buildIngredients(tx, userId, r.id, input.ingredients))
   return r
@@ -62,9 +64,10 @@ export async function insertRecipe(tx: Db, userId: string, input: z.infer<typeof
 export async function updateRecipe(db: Db, userId: string, id: string, input: z.infer<typeof recipeSchema>) {
   await getOwnRecipe(db, userId, id)
   return db.transaction(async (tx) => {
+    // notes and tags left out stay as they are (the editor does not send the notes: a link saved there got lost)
     const [r] = await tx
       .update(recipes)
-      .set({ name: input.name, servings: input.servings, cookedWeightG: input.cookedWeightG ?? null, notes: input.notes ?? null, updatedAt: new Date() })
+      .set({ name: input.name, servings: input.servings, cookedWeightG: input.cookedWeightG ?? null, notes: input.notes, tags: input.tags, updatedAt: new Date() })
       .where(and(eq(recipes.id, id), eq(recipes.userId, userId)))
       .returning()
     await tx.delete(recipeIngredients).where(eq(recipeIngredients.recipeId, id))

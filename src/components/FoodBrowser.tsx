@@ -12,23 +12,18 @@ import { FoodRow } from './FoodRow'
 import { DescribeSheet } from './DescribeSheet'
 import { FoodSheet, logLast, sheetFoodFromFood, type SheetFood } from './FoodSheet'
 import Icon from './Icon'
+import { OwnResults, Recipes, SavedMeals, useOwnHits, useOwnLists } from './OwnMeals'
 import { Empty, ErrorBox, NumberInput, Segmented, Sheet, Skeleton, toast, errorText, Tip } from './ui'
 import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
 import { localISO } from '@/lib/client/format'
 import { nutrientsFor } from '@/lib/nutrients/calc'
 import { portionFor } from './units'
-import type { Food, Totals } from '@/lib/client/types'
+import { searchOwn } from '@/lib/ownSearch'
+import type { Food } from '@/lib/client/types'
 import type { MessageKey } from '@/i18n'
 import { catLabel } from '@/lib/client/categories'
 
 type View = 'recent' | 'favourites' | 'recipes' | 'meals' | 'mine' | 'categories'
-
-interface RecipeDto {
-  id: string
-  name: string
-  servings: number
-  nutrition: { perServing: Food['nutrients']; weightG: number | null; flags: Food['nutrientFlags'] }
-}
 
 function useDebounced<T>(v: T, ms: number): T {
   const [d, setD] = useState(v)
@@ -62,6 +57,8 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
   const favIds = new Set(favs.data?.items.map((f) => f.id))
   const dq = useDebounced(q.trim(), 220)
   const searching = dq.length >= 2 || !!category
+  // asked for with the first letter, so one's own hits are there before the catalogue's
+  useOwnLists(!!q.trim(), mode === 'log')
   const pick = (f: Food, kind: string) => {
     if (multi) setPicked((p) => (p.some((x) => x.id === f.id) ? p.filter((x) => x.id !== f.id) : [...p, f]))
     else setSelected({ food: sheetFoodFromFood(f), kind })
@@ -150,7 +147,7 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
       )}
 
       {searching ? (
-        <SearchResults q={dq} category={category} byProtein={byProtein} onPick={(f) => pick(f, 'search')} pickedIds={pickedIds} />
+        <SearchResults q={dq} category={category} byProtein={byProtein} onPick={(f) => pick(f, 'search')} pickedIds={pickedIds} mode={mode} date={date} meal={meal} onRecipe={(food) => setSelected({ food, kind: 'recipe' })} />
       ) : (
         <>
           <div className="seg-range" data-tour="add-tabs">
@@ -246,18 +243,22 @@ function MultiBar({ picked, date, meal, onDone }: { picked: Food[]; date: string
 
 /** Foods whose name or brand contains every word of the query (accents ignored), without repeats. */
 function localMatches(q: string, list: Food[]): Food[] {
-  const norm = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-  const words = norm(q).split(/\s+/).filter(Boolean)
-  const seen = new Set<string>()
-  return list.filter((f) => {
-    if (seen.has(f.id)) return false
-    seen.add(f.id)
-    const hay = norm(`${f.name} ${f.brand ?? ''}`)
-    return words.every((w) => hay.includes(w))
-  })
+  return searchOwn(q, [...new Map(list.map((f) => [f.id, f])).values()], (f) => [f.brand ?? ''])
 }
 
-function SearchResults({ q, category, byProtein, onPick, pickedIds }: { q: string; category: string | null; byProtein?: boolean; onPick: (f: Food) => void; pickedIds?: Set<string> | null }) {
+interface SearchProps {
+  q: string
+  category: string | null
+  byProtein?: boolean
+  onPick: (f: Food) => void
+  pickedIds?: Set<string> | null
+  mode: 'log' | 'browse'
+  date: string
+  meal: string
+  onRecipe: (f: SheetFood) => void
+}
+
+function SearchResults({ q, category, byProtein, onPick, pickedIds, mode, date, meal, onRecipe }: SearchProps) {
   const { t, user } = useApp()
   const [page, setPage] = useState(1)
   const [seen, setSeen] = useState(q + '|' + category + '|' + byProtein)
@@ -279,6 +280,9 @@ function SearchResults({ q, category, byProtein, onPick, pickedIds }: { q: strin
   const offline = !!res.error?.offline
   const recent = useApi<{ items: Food[] }>(offline ? '/api/v1/foods/recent' : null)
   const favs = useApi<{ items: Food[] }>(offline ? '/api/v1/favourites' : null)
+  // one's own recipes and saved meals first (#133); a category is about the catalogue only
+  const own = useOwnHits(category || q.length < 2 ? '' : q, mode === 'log')
+  const hasOwn = own.recipes.length + own.meals.length > 0
   const local = offline ? localMatches(q, [...(favs.data?.items ?? []), ...(recent.data?.items ?? [])]) : []
 
   // a preferred country (#59): Open Food Facts can stay in it, or search everywhere as before
@@ -299,6 +303,7 @@ function SearchResults({ q, category, byProtein, onPick, pickedIds }: { q: strin
 
   return (
     <>
+      <OwnResults key={q} q={q} hits={own} date={date} meal={meal} onPick={onRecipe} />
       {res.error && !offline && <ErrorBox error={res.error} onRetry={res.reload} t={t} />}
       {offline && (
         <>
@@ -306,11 +311,12 @@ function SearchResults({ q, category, byProtein, onPick, pickedIds }: { q: strin
           {local.length > 0 ? (
             <section className="sect-b mb-3">{local.map((f) => <FoodRow key={f.id} food={f} onClick={() => onPick(f)} checked={pickedIds ? pickedIds.has(f.id) : undefined} />)}</section>
           ) : (
-            <Empty icon="magnifier" title={t('add.noResults')}>{t('foods.offlineNone')}</Empty>
+            !hasOwn && <Empty icon="magnifier" title={t('add.noResults')}>{t('foods.offlineNone')}</Empty>
           )}
         </>
       )}
       {!res.data && !res.error && <><Skeleton h={56} /><Skeleton h={56} /><Skeleton h={56} /></>}
+      {hasOwn && res.data && res.data.items.length > 0 && <div className="sec-t"><span>{t('foods.title')}</span></div>}
       {res.data && res.data.items.length > 0 && (
         <section className="sect-b mb-3" aria-label={t('add.tab.search')}>
           {res.data.items.map((f) => <FoodRow key={f.id} food={f} onClick={() => onPick(f)} checked={pickedIds ? pickedIds.has(f.id) : undefined} showDensity={byProtein} />)}
@@ -324,7 +330,7 @@ function SearchResults({ q, category, byProtein, onPick, pickedIds }: { q: strin
       {page > 1 && (
         <button className="btn plain sm mb-3" onClick={() => setPage((p) => p - 1)}><Icon name="chevronLeft" /> {t('foods.previous')}</button>
       )}
-      {res.data && res.data.items.length === 0 && <Empty icon="magnifier" title={t('add.noResults')}>{q.length >= 2 ? t('foods.noResultsHint') : null}</Empty>}
+      {res.data && res.data.items.length === 0 && !hasOwn && <Empty icon="magnifier" title={t('add.noResults')}>{q.length >= 2 ? t('foods.noResultsHint') : null}</Empty>}
 
       {q.length >= 2 && res.data && (
         <div className="sect-b mt-1">
@@ -443,91 +449,6 @@ function Categories({ onPick }: { onPick: (c: string) => void }) {
           </button>
         )
       })}
-    </section>
-  )
-}
-
-function Recipes({ onPick }: { onPick: (f: SheetFood) => void }) {
-  const { t, fmt } = useApp()
-  const r = useApi<{ items: RecipeDto[] }>('/api/v1/recipes')
-  if (r.error) return <ErrorBox error={r.error} onRetry={r.reload} t={t} />
-  if (r.data && !r.data.items.length)
-    return <Empty icon="book" title={t('add.noRecipes')} action={<Link href="/recipes/new" className="btn tinted sm">{t('add.newRecipe')}</Link>}>{t('add.recipesHint')}</Empty>
-  return (
-    <section className="sect-b">
-      {!r.data ? <Skeleton h={56} /> : r.data.items.map((x) => (
-        <div key={x.id} className="lrow">
-          <button
-            className="lrow-m text-start"
-            onClick={() =>
-              onPick({
-                foodId: null,
-                recipeId: x.id,
-                name: x.name,
-                brand: null,
-                source: 'recipe',
-                // the server recomputes from the recipe; this basis drives the live preview
-                basis: x.nutrition.weightG
-                  ? { basisUnit: 'g', nutrients: Object.fromEntries(Object.entries(x.nutrition.perServing).map(([k, v]) => [k, ((v as number) * x.servings * 100) / x.nutrition.weightG!])), flags: x.nutrition.flags, servings: [{ id: 'portion', label: t('recipe.perPortion'), quantity: x.nutrition.weightG / x.servings, unit: 'g' }], defaultServingId: 'portion' }
-                  : { basisUnit: 'serving', nutrients: x.nutrition.perServing, flags: x.nutrition.flags, servings: [{ id: 'portion', label: t('recipe.perPortion'), quantity: 1, unit: 'serving' }], defaultServingId: 'portion' },
-                license: null,
-                attribution: t('source.recipe'),
-              })
-            }
-          >
-            <span className="lrow-t">{x.name}</span>
-            <span className="lrow-s">{x.nutrition.perServing.energy !== undefined ? fmt.energy(x.nutrition.perServing.energy) : '?'} · {t('recipe.perPortion')}</span>
-          </button>
-          <Link className="iconbtn !bg-transparent" href={`/recipes/${x.id}`} aria-label={t('common.edit')}><Icon name="pencil" /></Link>
-        </div>
-      ))}
-      <Link href="/recipes/new" className="lrow tap acc">
-        <span className="lrow-i"><Icon name="plus" /></span>
-        <span className="lrow-t">{t('add.newRecipe')}</span>
-      </Link>
-    </section>
-  )
-}
-
-function SavedMeals({ date, meal }: { date: string; meal: string }) {
-  const { t, fmt } = useApp()
-  const router = useRouter()
-  const r = useApi<{ items: { id: string; name: string; items: unknown[]; totals: Totals }[] }>('/api/v1/saved-meals')
-  async function log(id: string) {
-    try {
-      await api(`/api/v1/saved-meals/${id}/log`, { body: { date, mealSlot: meal } })
-      invalidate('/api/v1/diary/', '/api/v1/analytics/')
-      toast(t('common.saved'))
-      router.push(date === localISO() ? '/' : `/?date=${date}`)
-    } catch (e) {
-      toast(errorText(e, t), true)
-    }
-  }
-  async function remove(id: string, name: string) {
-    if (!window.confirm(t('meals.deleteConfirm', { name }))) return
-    try {
-      await api(`/api/v1/saved-meals/${id}`, { method: 'DELETE' })
-      invalidate('/api/v1/saved-meals')
-      toast(t('common.deleted'))
-    } catch (e) {
-      toast(errorText(e, t), true)
-    }
-  }
-  if (r.error) return <ErrorBox error={r.error} onRetry={r.reload} t={t} />
-  if (!r.data) return <Skeleton h={56} />
-  if (!r.data.items.length) return <Empty icon="bookmark" title={t('add.noMeals')}>{t('foods.mealsHint')}</Empty>
-  return (
-    <section className="sect-b">
-      {r.data.items.map((m) => (
-        <div key={m.id} className="lrow">
-          <span className="lrow-m">
-            <span className="lrow-t">{m.name}</span>
-            <span className="lrow-s">{t('dash.entries', { n: m.items.length })}{m.totals.totals.energy !== undefined ? ` · ${fmt.energy(m.totals.totals.energy)}` : ''}</span>
-          </span>
-          <button className="iconbtn !bg-transparent" onClick={() => remove(m.id, m.name)} aria-label={t('common.delete')}><Icon name="trash" /></button>
-          <button className="btn tinted xs" onClick={() => log(m.id)}>{t('add.logMeal')}</button>
-        </div>
-      ))}
     </section>
   )
 }
