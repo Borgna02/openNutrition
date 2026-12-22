@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { call, freshDb, signUp } from '../helpers'
 import { GET as list, POST as upload } from '@/app/api/v1/imports/route'
+import { POST as duplicate } from '@/app/api/v1/diary/entries/[id]/duplicate/route'
 import { DELETE as undo } from '@/app/api/v1/imports/[id]/route'
 import { GET as day } from '@/app/api/v1/diary/[date]/route'
 import { POST as weigh } from '@/app/api/v1/body-weights/route'
@@ -95,7 +96,13 @@ describe('importing another app', () => {
     const runs = (await call(list, 'GET', '/x', { cookie: alice.cookie })).json.items
     const first = runs.find((r: { stats: { entries: number } }) => r.stats.entries === 3)
     expect((await call(undo, 'DELETE', '/x', { cookie: bob.cookie, params: { id: first.id } })).status).toBe(404)
+    // what was copied from it since belongs to the person: a new copy, and one from before 0.4.0 that still has the import's id
+    const src = (await call(day, 'GET', '/x', { cookie: alice.cookie, params: { date: '2026-09-04' } })).json.meals.flatMap((m: { entries: { id: string }[] }) => m.entries)[0]
+    expect((await call(duplicate, 'POST', '/x', { cookie: alice.cookie, params: { id: src.id }, body: { date: '2026-09-20' } })).status).toBe(201)
+    const old = (await call(duplicate, 'POST', '/x', { cookie: alice.cookie, params: { id: src.id }, body: { date: '2026-09-21' } })).json.entry.id
+    await h.db.update(diaryEntries).set({ importId: first.id }).where(eq(diaryEntries.id, old))
     const u = await call(undo, 'DELETE', '/x', { cookie: alice.cookie, params: { id: first.id } })
+    for (const date of ['2026-09-20', '2026-09-21']) expect((await call(day, 'GET', '/x', { cookie: alice.cookie, params: { date } })).json.meals.flatMap((m: { entries: unknown[] }) => m.entries)).toHaveLength(1)
     // the two foods with a weight in their amount (oats 80 g, chicken 200 g) were made for the rows and go with them
     expect(u.json).toEqual({ entries: 3, weights: 1, foods: 2 })
     const d = (await call(day, 'GET', '/x', { cookie: alice.cookie, params: { date: '2026-09-04' } })).json

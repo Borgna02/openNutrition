@@ -19,9 +19,9 @@ test('meals move, keep their icon, and take another one', async ({ page }) => {
   await expect.poll(async () => (await settings(page)).mealSlots.map((s: { id: string }) => s.id)).toEqual(['breakfast', 'lunch', 'snacks', 'dinner'])
   expect((await settings(page)).mealSlots[2].icon).toBe('apple')
   await page.goto('/')
-  const text = await page.locator('main').innerText()
-  expect(text.indexOf('Snacks')).toBeGreaterThan(0)
-  expect(text.indexOf('Snacks')).toBeLessThan(text.indexOf('Dinner'))
+  await expect(page.locator('section[aria-label=Snacks]')).toBeVisible()
+  const order = await page.locator('section[aria-label]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
+  expect(order.filter((x) => x === 'Snacks' || x === 'Dinner')).toEqual(['Snacks', 'Dinner'])
 })
 
 test('the week starts on the chosen day on Today and in the calendar', async ({ page }) => {
@@ -64,6 +64,21 @@ test('typing 2.000 in German means two thousand (#154)', async ({ page }) => {
   await expect.poll(async () => (await (await page.request.get('/api/v1/me/targets')).json()).current?.energy).toBe(2000)
 })
 
+test('a stored number with decimals keeps its dot while it is edited, and a doubled sign is refused', async ({ page }) => {
+  await start(page)
+  await page.request.patch('/api/v1/me', { data: { locale: 'de', settings: { nutrientGoals: { iron: { min: 62.3754 } } } } })
+  await page.goto('/settings/targets')
+  await page.getByRole('button', { name: /^Eisen/ }).click()
+  const min = page.getByRole('textbox', { name: 'Mindestens' })
+  await expect(min).toHaveValue('62.3754')
+  await min.press('End')
+  await min.press('Backspace')
+  await min.press('.')
+  await expect(min).toHaveValue('62.375')
+  await page.locator('.sheet').getByRole('button', { name: 'Speichern' }).click()
+  await expect.poll(async () => (await settings(page)).nutrientGoals.iron.min).toBe(62.375)
+})
+
 test('back in the Android app closes the sheet on top first', async ({ page }) => {
   await start(page)
   await page.goto('/settings/targets')
@@ -72,4 +87,13 @@ test('back in the Android app closes the sheet on top first', async ({ page }) =
   expect(await page.evaluate(() => (window as unknown as { __onBack: () => boolean }).__onBack())).toBe(true)
   await expect(page.locator('.sheet')).toHaveCount(0)
   expect(await page.evaluate(() => (window as unknown as { __onBack: () => boolean }).__onBack())).toBe(false)
+})
+
+test('back in the Android app closes the tour offer', async ({ page }) => {
+  await start(page)
+  await page.goto('/settings/tutorials')
+  await page.getByRole('button', { name: /tour/i }).first().click()
+  await expect(page.locator('.tour-card')).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { __onBack: () => boolean }).__onBack())).toBe(true)
+  await expect(page.locator('.tour-card')).toHaveCount(0)
 })

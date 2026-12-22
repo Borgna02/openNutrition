@@ -666,7 +666,7 @@ const en = {
   'settings.theme.dark': 'Dark',
   'settings.theme.light': 'Light',
   'settings.meals': 'Meals',
-  'settings.mealsHint': 'Rename, add or remove meals. Past entries keep their meal.',
+  'settings.mealsHint': "Rename, add or remove meals. Past entries keep their meal. Tap an icon to change it, the arrows to move a meal.",
   'settings.addMeal': 'Add meal',
   'settings.mealIcon': "Icon for {name}",
   'settings.mealOrder': "Order and icons of meals",

@@ -670,7 +670,7 @@ const zh: Record<MessageKey, string> = {
   'settings.theme.dark': '深色',
   'settings.theme.light': '浅色',
   'settings.meals': '餐次',
-  'settings.mealsHint': '重命名、添加或删除餐次。已有记录仍保留原来的餐次。',
+  'settings.mealsHint': "重命名、添加或删除餐次。已有记录仍保留原来的餐次。点图标可更换，点箭头可移动餐次。",
   'settings.addMeal': '添加餐次',
   'settings.mealIcon': "{name}的图标",
   'settings.mealOrder': "餐次的顺序和图标",

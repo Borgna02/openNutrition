@@ -112,6 +112,16 @@ function pendingTarget(path: string): string | null {
   const d = decodeURIComponent(t)
   return d.startsWith(PENDING) ? d.slice(PENDING.length) : null
 }
+/**
+ * The write about an entry that has arrived. A saved meal waits as one line but arrives as several
+ * entries (their ids joined with commas): deleting that line deletes each of them.
+ */
+function arrived(op: Op, opId: string, serverIds: string): Op[] {
+  const list = serverIds.split(',')
+  if (list.length === 1) return [retarget(op, opId, list[0])]
+  return op.method === 'DELETE' ? list.map((id, i) => ({ ...retarget(op, opId, id), id: `${op.id}-${i}` })) : []
+}
+
 /** Point writes about a pending entry at the id the server gave it. */
 function retarget(op: Op, opId: string, serverId: string): Op {
   const path = op.path.replace(encodeURIComponent(PENDING + opId), serverId).replace(PENDING + opId, serverId)
@@ -385,7 +395,11 @@ async function send(): Promise<void> {
           save()
           continue
         }
-        op = retarget(op, waiting, ids[waiting])
+        const now = arrived(op, waiting, ids[waiting])
+        ops = ops.flatMap((o) => (o.id === op.id ? now : [o]))
+        save()
+        if (!now.length) continue
+        op = now[0]
       }
       ops = ops.map((o) => (o.id === op.id ? { ...op, sending: true } : o))
       save()
@@ -403,7 +417,7 @@ async function send(): Promise<void> {
         later()
         return
       }
-      const data = (await res.json().catch(() => null)) as { entry?: { id?: string }; error?: { code?: string; message?: string } } | null
+      const data = (await res.json().catch(() => null)) as { entry?: { id?: string }; entries?: { id: string }[]; error?: { code?: string; message?: string } } | null
       const code = data?.error?.code
       // signed out, or signed in as someone else in another tab: keep it for its own account
       if (res.status === 401 || code === 'wrong_account') {
@@ -418,10 +432,10 @@ async function send(): Promise<void> {
       }
       load()
       ops = ops.filter((o) => o.id !== op.id)
-      const created = res.ok ? data?.entry?.id : undefined
+      const created = res.ok ? (data?.entry?.id ?? data?.entries?.map((e) => e.id).join(',')) : undefined
       if (created) {
         ids[op.id] = created
-        ops = ops.map((o) => (pendingTarget(o.path) === op.id || (o.preview && 'id' in o.preview && o.preview.id === PENDING + op.id) ? retarget(o, op.id, created) : o))
+        ops = ops.flatMap((o) => (pendingTarget(o.path) === op.id || (o.preview && 'id' in o.preview && o.preview.id === PENDING + op.id) ? arrived(o, op.id, created) : [o]))
       }
       // a delete of something already gone is done, so is a dose already logged (from a
       // notification); any other refusal will not get better by retrying

@@ -662,7 +662,7 @@ const vi: Record<MessageKey, string> = {
   'settings.theme.dark': 'Tối',
   'settings.theme.light': 'Sáng',
   'settings.meals': 'Bữa ăn',
-  'settings.mealsHint': 'Đổi tên, thêm hoặc xóa bữa ăn. Các mục đã ghi vẫn giữ bữa ăn cũ.',
+  'settings.mealsHint': "Đổi tên, thêm hoặc xóa bữa ăn. Các mục đã ghi vẫn giữ bữa ăn cũ. Chạm vào biểu tượng để đổi, vào mũi tên để di chuyển bữa ăn.",
   'settings.addMeal': 'Thêm bữa ăn',
   'settings.mealIcon': "Biểu tượng cho {name}",
   'settings.mealOrder': "Thứ tự và biểu tượng bữa ăn",

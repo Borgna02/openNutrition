@@ -236,7 +236,8 @@ export async function deleteEntry(db: Db, userId: string, id: string) {
 }
 
 function cloneValues(e: DiaryEntry, date: string, slot: string, position: number, kind: EntrySourceKind, createdAt: Date) {
-  const { id: _i, createdAt: _c, updatedAt: _u, ...rest } = e
+  // a copy is the person's own: undoing the import it came from must not take it along
+  const { id: _i, createdAt: _c, updatedAt: _u, importId: _m, ...rest } = e
   return { ...rest, date, mealSlot: slot, position, sourceKind: kind, createdAt }
 }
 
@@ -459,7 +460,7 @@ export async function deleteSavedMeal(db: Db, userId: string, id: string) {
     await db.update(users).set({ settings: { ...u.settings, mealPlan: plan.filter((p) => p.mealId !== id) } }).where(eq(users.id, userId))
 }
 
-export async function logSavedMeal(db: Db, user: User, id: string, date: string, slot: string) {
+export async function logSavedMeal(db: Db, user: User, id: string, date: string, slot: string, at = new Date()) {
   assertSlot(user, slot)
   if (!z.uuid().safeParse(id).success) throw notFound('saved meal')
   const [m] = await db.select().from(savedMeals).where(and(eq(savedMeals.id, id), eq(savedMeals.userId, user.id))).limit(1)
@@ -475,7 +476,7 @@ export async function logSavedMeal(db: Db, user: User, id: string, date: string,
         .values({
           userId: user.id, date, mealSlot: slot, position: await nextPosition(tx, user.id, date, slot),
           foodId: i.foodId, recipeId: i.recipeId, savedMealId: m.id, sourceKind: 'saved_meal', name: i.name, brand: i.snapshot.brand,
-          amount: i.amount, unit: i.unit, ...computed, snapshot: i.snapshot,
+          amount: i.amount, unit: i.unit, ...computed, snapshot: i.snapshot, createdAt: at,
         })
         .returning()
       out.push(row)

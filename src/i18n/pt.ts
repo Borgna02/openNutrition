@@ -667,7 +667,7 @@ const pt: Record<MessageKey, string> = {
   'settings.theme.dark': 'Escuro',
   'settings.theme.light': 'Claro',
   'settings.meals': 'Refeições',
-  'settings.mealsHint': 'Muda o nome, adiciona ou remove refeições. As entradas antigas mantêm a refeição.',
+  'settings.mealsHint': "Muda o nome, adiciona ou remove refeições. As entradas antigas mantêm a refeição. Toca num ícone para o mudar, nas setas para mover uma refeição.",
   'settings.addMeal': 'Adicionar refeição',
   'settings.mealIcon': "Ícone de {name}",
   'settings.mealOrder': "Ordem e ícones das refeições",

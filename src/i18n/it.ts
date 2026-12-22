@@ -667,7 +667,7 @@ const it: Record<MessageKey, string> = {
   'settings.theme.dark': 'Scuro',
   'settings.theme.light': 'Chiaro',
   'settings.meals': 'Pasti',
-  'settings.mealsHint': 'Rinomina, aggiungi o togli pasti. Le voci passate mantengono il loro pasto.',
+  'settings.mealsHint': "Rinomina, aggiungi o togli pasti. Le voci passate mantengono il loro pasto. Tocca un'icona per cambiarla, le frecce per spostare un pasto.",
   'settings.addMeal': 'Aggiungi pasto',
   'settings.mealIcon': "Icona per {name}",
   'settings.mealOrder': "Ordine e icone dei pasti",

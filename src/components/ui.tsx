@@ -155,6 +155,8 @@ export function NumberInput({
 }) {
   const [text, setText] = useState(value === null || Number.isNaN(value) ? '' : String(value))
   const last = useRef(value)
+  // a stored number is shown with a dot (62.3754): while that dot stands, it is the decimal sign in every language
+  const dot = useRef(dotPart(value))
   const fresh = useRef(false)
   // a press on a field that has no focus yet: the focus that follows comes from it
   const pressed = useRef(false)
@@ -162,6 +164,7 @@ export function NumberInput({
     if (value !== last.current) {
       setText(value === null ? '' : String(value))
       last.current = value
+      dot.current = dotPart(value)
     }
   }, [value])
   return (
@@ -200,7 +203,9 @@ export function NumberInput({
         fresh.current = false
       }}
       onChange={(e) => {
-        const n = parseDecimal(e.target.value, document.documentElement.lang)
+        const s = e.target.value
+        if (dot.current && !s.startsWith(dot.current)) dot.current = null
+        const n = dot.current && /^\d+\.\d*$/.test(s) ? Number(s) : parseDecimal(s, document.documentElement.lang)
         if (n === undefined) return
         setText(e.target.value)
         const v = n !== null && n >= min ? n : n === null ? null : min
@@ -210,6 +215,9 @@ export function NumberInput({
     />
   )
 }
+
+/** "62." of 62.3754, null for a whole number */
+const dotPart = (v: number | null) => (v !== null && Number.isFinite(v) && /^\d+\.\d+$/.test(String(v)) ? String(v).replace(/\d+$/, '') : null)
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
 
@@ -370,6 +378,8 @@ export function Sheet({ open, onClose, title, children, labelledBy, full }: { op
  */
 if (typeof window !== 'undefined')
   (window as unknown as { __onBack?: () => boolean }).__onBack = () => {
+    // the tour closes by itself: it takes Escape only from a real keyboard (components/Tour.tsx)
+    if (!document.dispatchEvent(new Event('on:back', { cancelable: true }))) return true
     if (!document.querySelector('.sheet[role=dialog], [role=dialog][aria-modal=true]')) return false
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     return true

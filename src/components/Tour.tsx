@@ -115,8 +115,17 @@ function useCardKeys(cardRef: React.RefObject<HTMLDivElement | null>, onEscape: 
         first.focus()
       }
     }
+    // the back button of the Android app (window.__onBack in ui.tsx)
+    const onBack = (e: Event) => {
+      e.preventDefault()
+      esc.current()
+    }
     document.addEventListener('keydown', onKey, true)
-    return () => document.removeEventListener('keydown', onKey, true)
+    document.addEventListener('on:back', onBack)
+    return () => {
+      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('on:back', onBack)
+    }
   }, [cardRef, trap])
 }
 

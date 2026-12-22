@@ -711,8 +711,9 @@ function Overview({ totals, targets, doses, water }: { totals: Totals; targets: 
                   ) : (
                     <>
                       {isPartial(totals, c) && <span className="miss" title={t('dash.legend.missing')}>≥ </span>}
+                      {state === 'met' && <Icon name="check" label={t('ngoal.met')} className="inline text-acc-ink me-1" />}
                       <span className={state === 'over' ? 'ng-over' : undefined}>{fmt.nutrient(c, v)}</span>
-                      {own ? <span className="muted"> / {goalLabel(own, (x) => fmt.num(x), t)}{state === 'met' && <Icon name="check" label={t('ngoal.met')} className="text-acc-ink ms-1" />}</span> : g ? <span className="muted"> / {fmt.nutrient(c, g)}</span> : null}
+                      {own ? <span className="muted"> / {goalLabel(own, (x) => fmt.num(x), t)}</span> : g ? <span className="muted"> / {fmt.nutrient(c, g)}</span> : null}
                     </>
                   )}
                 </dd>

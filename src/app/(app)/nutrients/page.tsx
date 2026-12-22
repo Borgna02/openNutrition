@@ -113,6 +113,7 @@ function OwnReference({ item, amount, onSaved }: { item: Item; amount: (v: numbe
     const side = item.limit ? 'max' : 'min'
     if (value) goal[side] = value
     else delete goal[side]
+    if (goal.min !== undefined && goal.max !== undefined && goal.min > goal.max) return toast(t('ngoal.wrong'), true)
     try {
       const r = await api<{ user: User }>('/api/v1/me', { method: 'PATCH', body: { settings: withGoal(user.settings, item.code, goal) } })
       setUser(r.user)

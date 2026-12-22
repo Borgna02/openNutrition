@@ -108,4 +108,26 @@ describe('a saved meal logged offline', () => {
     expect(view().meals.find((m) => m.id === 'lunch')?.entries[0]).toMatchObject({ name: 'Usual lunch', savedMealId: 'm1', pending: true })
     expect(view().totals.food.totals.energy).toBe(800)
   })
+  it('deleting its line while it is being sent deletes every entry it became', async () => {
+    const { flush } = await import('@/lib/client/outbox')
+    let releaseFirst = () => {}
+    const first = new Promise<void>((r) => (releaseFirst = r))
+    const calls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      const path = String(url).replace(/^https?:\/\/[^/]+/, '')
+      calls.push(`${init.method} ${path}`)
+      if (path.endsWith('/log')) await first
+      return new Response(JSON.stringify(path.endsWith('/log') ? { entries: [{ id: 'srv-1' }, { id: 'srv-2' }] } : { ok: true }), { status: path.endsWith('/log') ? 201 : 200 })
+    }))
+    const p = entryPreview({ date: '2026-05-01', mealSlot: 'lunch', amount: 1, unit: 'serving' }, { name: 'Usual lunch', nutrients: { energy: 500 } })
+    const a = enqueue(op({ path: '/api/v1/saved-meals/m1/log', body: {}, preview: p })) as { entry: { id: string } }
+    const sending = flush(true)
+    await new Promise((r) => setTimeout(r, 10))
+    enqueue(op({ method: 'DELETE', path: `/api/v1/diary/entries/${encodeURIComponent(a.entry.id)}`, preview: { kind: 'remove', id: a.entry.id } }))
+    releaseFirst()
+    await sending
+    expect(calls).toEqual(['POST /api/v1/saved-meals/m1/log', 'DELETE /api/v1/diary/entries/srv-1', 'DELETE /api/v1/diary/entries/srv-2'])
+    expect(pendingOps()).toHaveLength(0)
+    vi.unstubAllGlobals()
+  })
 })

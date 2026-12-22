@@ -260,6 +260,8 @@ export async function undoImport(db: Db, userId: string, id: string) {
   return db.transaction(async (txRaw) => {
     const tx = txRaw as unknown as Db
     await tx.update(userImports).set({ undoneAt: new Date() }).where(eq(userImports.id, id))
+    // copies made before 0.4.0 still carry the import's id, but they are the person's own entries
+    await tx.update(diaryEntries).set({ importId: null }).where(and(eq(diaryEntries.userId, userId), eq(diaryEntries.importId, id), ne(diaryEntries.sourceKind, 'import')))
     const e = await tx.delete(diaryEntries).where(and(eq(diaryEntries.userId, userId), eq(diaryEntries.importId, id))).returning({ id: diaryEntries.id })
     const w = await tx.delete(bodyWeights).where(and(eq(bodyWeights.userId, userId), eq(bodyWeights.importId, id))).returning({ id: bodyWeights.id })
     // the foods this import made go, unless entries of another import still use them. Foods an earlier undo had to leave

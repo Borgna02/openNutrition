@@ -31,6 +31,13 @@ export function FastingSettings() {
     }
     waiting.current = { timer: window.setTimeout(run, 500), run }
   }
+  function toggle(v: boolean) {
+    // a goal still waiting to be saved would switch it back on
+    if (waiting.current) window.clearTimeout(waiting.current.timer)
+    const picked = waiting.current ? { goalHours: goal } : {}
+    waiting.current = null
+    void save({ enabled: v, ...picked })
+  }
   useEffect(
     () => () => {
       const w = waiting.current
@@ -47,7 +54,7 @@ export function FastingSettings() {
         <div className="lrow">
           <span className="lrow-i" style={{ '--tint': 'var(--purple)' } as React.CSSProperties}><Icon name="moon" /></span>
           <span className="lrow-m"><span className="lrow-t">{t('fast.setting')}</span><span className="lrow-s">{t('fast.settingHint')}</span></span>
-          <Switch checked={!!f?.enabled} onChange={(v) => void save({ enabled: v })} label={t('fast.setting')} />
+          <Switch checked={!!f?.enabled} onChange={toggle} label={t('fast.setting')} />
         </div>
         {f?.enabled && (
           <div className="lrow !block">

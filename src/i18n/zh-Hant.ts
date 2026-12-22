@@ -655,7 +655,7 @@ const zhHant: Record<MessageKey, string> = {
   'settings.theme.dark': '深色',
   'settings.theme.light': '淺色',
   'settings.meals': '餐次',
-  'settings.mealsHint': '重新命名、新增或移除餐次。過去的紀錄會保留原本的餐次。',
+  'settings.mealsHint': "重新命名、新增或移除餐次。過去的紀錄會保留原本的餐次。點圖示可更換，點箭頭可移動餐次。",
   'settings.addMeal': '新增餐次',
   'settings.mealIcon': "{name}的圖示",
   'settings.mealOrder': "餐次的順序與圖示",

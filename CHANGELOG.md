@@ -33,6 +33,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - The weekly check-in says what it is still waiting for, instead of "0 more days". (#110, thanks Semag)
 - Meal photos find foods whose main name is not English. (#155, thanks @alexis-morain)
 - Meal photos understand AI servers that answer in several parts, such as Mistral's reasoning models. (found by @alexis-morain in #157, thanks!)
+- Undoing an import no longer takes along meals you copied from it.
 - Saving a meal photo twice by a double tap no longer logs it twice.
 - Editing a recipe no longer erases its notes.
 - Food logged offline keeps the time it was logged, and saved meals can be logged offline.

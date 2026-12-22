@@ -164,6 +164,8 @@ export default function PhotoPage() {
   const [again, setAgain] = useState<{ id: string | null } | null>(null)
   const [correction, setCorrection] = useState('')
   const [removed, setRemoved] = useState<{ name: string; label: string }[]>([])
+  // foods taken off the list since the last look was asked for: the answer must not bring them back
+  const takenOff = useRef<string[]>([])
   const [hasBlob, setHasBlob] = useState(false)
   const [estimating, setEstimating] = useState<string | null>(null)
   /** the photo as it was sent, for another look; gone after a reload */
@@ -190,7 +192,7 @@ export default function PhotoPage() {
     if (a.hasPhoto) setPreview((p) => (p?.startsWith('/api/') ? `/api/v1/ai/analyses/${a.id}/photo` : p))
     remember(a.id)
     setAnalysis(a)
-    setItems((cur) => itemsOf(a, cur.filter((i) => i.mine), a.result?.removed))
+    setItems((cur) => itemsOf(a, cur.filter((i) => i.mine), [...(a.result?.removed ?? []), ...takenOff.current]))
     setCorrection('')
     toast(t('photo.again.done'))
   }
@@ -200,6 +202,7 @@ export default function PhotoPage() {
     sending.current = true
     const mine = ++run.current
     setAgain({ id: null })
+    takenOff.current = []
     // coming back before the answer is there finds the list as it is now
     remember(analysis.id)
     try {
@@ -564,7 +567,7 @@ export default function PhotoPage() {
                   {it.portion && <div className="small muted">{it.portion}</div>}
                 </div>
                 {it.confidence && <span className={'tag ' + (it.confidence === 'low' ? 'warn' : it.confidence === 'high' ? 'acc' : 'info')}>{t(`photo.confidence.${it.confidence}` as MessageKey)}</span>}
-                <button className="iconbtn" onClick={() => { setItems((s) => s.filter((x) => x.key !== it.key)); setRemoved((r) => [...r, { name: it.name, label: it.label }]) }} aria-label={t('photo.remove')}><Icon name="xmark" /></button>
+                <button className="iconbtn" onClick={() => { setItems((s) => s.filter((x) => x.key !== it.key)); setRemoved((r) => [...r, { name: it.name, label: it.label }]); takenOff.current.push(it.name) }} aria-label={t('photo.remove')}><Icon name="xmark" /></button>
               </div>
               <div className="lbl">{t('photo.pickMatch')}</div>
               {it.matches.length === 0 && !it.match && !it.estimate && <p className="small miss mb-2">{t(analysis.result?.ownOnly ? 'photo.noOwnMatch' : 'photo.noMatch')}</p>}
