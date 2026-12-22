@@ -1,6 +1,11 @@
-import { deleteSavedMeal } from '@/modules/diary/service'
+import { deleteSavedMeal, savedMealPatchSchema, updateSavedMeal } from '@/modules/diary/service'
 import { withUser, type Params } from '@/server/api'
-import { json, route } from '@/server/http'
+import { body, json, route } from '@/server/http'
+
+export const PATCH = route<Params<{ id: string }>>(async (req, { params }) => {
+  const { db, user } = await withUser(req)
+  return json({ meal: await updateSavedMeal(db, user.id, (await params).id, await body(req, savedMealPatchSchema)) })
+})
 
 export const DELETE = route<Params<{ id: string }>>(async (req, { params }) => {
   const { db, user } = await withUser(req)

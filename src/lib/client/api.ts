@@ -35,6 +35,11 @@ function previewFor(method: string, path: string, body: unknown, hint: Opts['hin
   const id = (re: RegExp) => decodeURIComponent(re.exec(path)?.[1] ?? '')
   const b = (body ?? {}) as Record<string, unknown>
   if (method === 'POST' && path === '/api/v1/diary/entries') return entryPreview(b, hint)
+  // a saved meal waits as one line with its totals; the server turns it into its foods
+  if (method === 'POST' && /\/saved-meals\/[^/]+\/log$/.test(path)) {
+    const p = entryPreview({ ...b, amount: 1, unit: 'serving' }, hint)
+    return p?.kind === 'entry' ? { ...p, savedMealId: id(/saved-meals\/([^/]+)/) } : p
+  }
   if (method === 'DELETE' && /\/diary\/entries\//.test(path)) return { kind: 'remove', id: id(/entries\/([^/]+)/) }
   if (method === 'PATCH' && /\/diary\/entries\//.test(path)) return { kind: 'patch', id: id(/entries\/([^/]+)/), amount: b.amount as number, unit: b.unit as string, mealSlot: b.mealSlot as string }
   if (path.endsWith('/duplicate')) return { kind: 'duplicate', id: id(/entries\/([^/]+)\/duplicate/) }

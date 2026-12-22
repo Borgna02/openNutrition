@@ -18,14 +18,14 @@ const READABLE_API = [
   /^\/api\/v1\/analytics\/(history|rings)/,
   /^\/api\/v1\/foods\/(recent|categories)$/,
   /^\/api\/v1\/favourites$/,
-  /^\/api\/v1\/(meals|recipes)$/,
+  /^\/api\/v1\/(saved-meals|recipes)$/,
   /^\/api\/v1\/integration\/opengym\/training/,
   /^\/api\/v1\/ai\/status$/,
 ]
 const SCREENS = ['/', '/add', '/foods', '/stats', '/calendar', '/supplements', '/settings', '/photo', '/scan', '/checkin', '/nutrients', '/shopping']
 // what every screen reads first: the account itself. The first visit asks for it before this
 // worker is in charge, so it is fetched once more here, or the app could not start offline.
-const WARM_API = ['/api/v1/me', '/api/v1/foods/recent', '/api/v1/foods/categories', '/api/v1/favourites']
+const WARM_API = ['/api/v1/me', '/api/v1/foods/recent', '/api/v1/foods/categories', '/api/v1/favourites', '/api/v1/recipes', '/api/v1/saved-meals']
 
 // the signed-in app asks for this once per load: keep a fresh copy of each main screen.
 // On sign-out it asks to forget the account: cached answers and screens are dropped.

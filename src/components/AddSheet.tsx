@@ -12,7 +12,7 @@ import { FoodRow } from './FoodRow'
 import { NumberInput, Sheet, toast, errorText } from './ui'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { addDays, localISO } from '@/lib/client/format'
-import type { Food, StackItem } from '@/lib/client/types'
+import type { Food, StackItem, Totals } from '@/lib/client/types'
 
 /** The meal of the hour: the usual ids when they exist, else the slot at the same position. */
 export function defaultMeal(slots: { id: string }[]): string {
@@ -45,12 +45,12 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
   }
   const stack = useApi<{ items: StackItem[] }>(open ? `/api/v1/stack?date=${d}` : null)
   const recent = useApi<{ items: Food[] }>(open ? '/api/v1/foods/recent' : null)
-  const saved = useApi<{ items: { id: string; name: string; items: unknown[]; totals: { totals: { energy?: number } } }[] }>(open ? '/api/v1/saved-meals' : null)
+  const saved = useApi<{ items: { id: string; name: string; items: unknown[]; totals: Totals }[] }>(open ? '/api/v1/saved-meals' : null)
   const prev = useApi<{ meals: { entries: unknown[] }[] }>(open ? `/api/v1/diary/${addDays(d, -1)}` : null)
   const prevCount = prev.data?.meals.reduce((a, x) => a + x.entries.length, 0) ?? 0
-  async function logMeal(id: string, name: string) {
+  async function logMeal({ id, name, totals }: { id: string; name: string; totals: Totals }) {
     try {
-      await api(`/api/v1/saved-meals/${id}/log`, { body: { date: d, mealSlot: m } })
+      await api(`/api/v1/saved-meals/${id}/log`, { hint: { name, nutrients: totals.totals }, body: { date: d, mealSlot: m } })
       invalidate('/api/v1/diary/', '/api/v1/analytics/', '/api/v1/foods/recent', '/api/v1/foods/frequent')
       toast(t('add.logged', { name }))
     } catch (e) {
@@ -168,7 +168,7 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
                 </button>
               )}
               {saved.data?.items.slice(0, 3).map((x) => (
-                <button key={x.id} className="lrow tap" onClick={() => logMeal(x.id, x.name)}>
+                <button key={x.id} className="lrow tap" onClick={() => logMeal(x)}>
                   <span className="lrow-i" style={{ '--tint': 'var(--teal)' } as React.CSSProperties}><Icon name="bowl" /></span>
                   <span className="lrow-m"><span className="lrow-t clamp2">{x.name}</span><span className="lrow-s">{t('track.entries', { n: x.items.length })}</span></span>
                   <span className="lrow-v num">{x.totals.totals.energy !== undefined ? fmt.energyNum(x.totals.totals.energy) : ''}</span>

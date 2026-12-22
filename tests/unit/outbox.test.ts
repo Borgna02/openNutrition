@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { enqueue, entryPreview, overlay, pendingOps, setOutboxUser, type Op } from '@/lib/client/outbox'
+import { enqueue, entryPreview, overlay, pendingOps, queueable, setOutboxUser, type Op } from '@/lib/client/outbox'
 import type { Day } from '@/lib/client/types'
 
 const totals = (energy: number) => ({ totals: { energy }, flags: {}, missing: {}, count: energy ? 1 : 0 })
@@ -96,5 +96,16 @@ describe('sending', () => {
     expect(calls).toEqual(['POST /api/v1/diary/entries', 'POST /api/v1/body-weights', 'DELETE /api/v1/diary/entries/srv-a'])
     expect(pendingOps()).toHaveLength(0)
     vi.unstubAllGlobals()
+  })
+})
+
+describe('a saved meal logged offline', () => {
+  it('may wait, and its line counts as that meal for the plan', () => {
+    const path = '/api/v1/saved-meals/m1/log'
+    expect(queueable('POST', path)).toBe(true)
+    const p = entryPreview({ date: '2026-05-01', mealSlot: 'lunch', amount: 1, unit: 'serving' }, { name: 'Usual lunch', nutrients: { energy: 500 } })
+    enqueue(op({ path, body: {}, preview: p?.kind === 'entry' ? { ...p, savedMealId: 'm1' } : p }))
+    expect(view().meals.find((m) => m.id === 'lunch')?.entries[0]).toMatchObject({ name: 'Usual lunch', savedMealId: 'm1', pending: true })
+    expect(view().totals.food.totals.energy).toBe(800)
   })
 })

@@ -16,6 +16,7 @@ import { HttpError, notFound } from '@/server/http'
 import { localName } from '@/i18n/locales'
 import type { User } from '@/server/session'
 import { foodDto, getFood } from '../foods/service'
+import { tagsSchema } from '@/lib/tags'
 import { getOwnRecipe, snapshotFromRecipe } from '../recipes/service'
 import { basisFromSnapshot, snapshotFromFood } from './snapshot'
 
@@ -415,13 +416,15 @@ export const savedMealSchema = z.object({
   name: z.string().trim().min(1).max(80),
   /** Build from existing diary entries (e.g. "save this breakfast"). */
   entryIds: z.array(z.uuid()).min(1).max(40),
+  tags: tagsSchema.optional(),
 })
+export const savedMealPatchSchema = savedMealSchema.pick({ name: true, tags: true }).partial().refine((p) => p.name !== undefined || p.tags !== undefined, 'Nothing to change')
 
 export async function createSavedMeal(db: Db, userId: string, input: z.infer<typeof savedMealSchema>) {
   const entries = await db.select().from(diaryEntries).where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.id, input.entryIds)))
   if (entries.length !== new Set(input.entryIds).size) throw notFound('entry')
   const items: SavedMealItem[] = entries.map((e) => ({ foodId: e.foodId, recipeId: e.recipeId, name: e.name, amount: e.amount, unit: e.unit, snapshot: e.snapshot }))
-  const [row] = await db.insert(savedMeals).values({ userId, name: input.name, items }).returning()
+  const [row] = await db.insert(savedMeals).values({ userId, name: input.name, items, tags: input.tags ?? [] }).returning()
   // the entries it was made from are that meal: planned on their own day, it shows as eaten
   await db.update(diaryEntries).set({ savedMealId: row.id }).where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.id, input.entryIds)))
   return row
@@ -433,6 +436,14 @@ export async function listSavedMeals(db: Db, userId: string) {
     ...m,
     totals: sumNutrients(m.items.map((i) => ({ nutrients: nutrientsFor(basisFromSnapshot(i.snapshot), { amount: i.amount, unit: i.unit }).nutrients }))),
   }))
+}
+
+/** Rename or tag a saved meal. The row stays, so the meal plan and the diary entries keep their link. */
+export async function updateSavedMeal(db: Db, userId: string, id: string, patch: z.infer<typeof savedMealPatchSchema>) {
+  if (!z.uuid().safeParse(id).success) throw notFound('saved meal')
+  const [row] = await db.update(savedMeals).set({ name: patch.name, tags: patch.tags }).where(and(eq(savedMeals.id, id), eq(savedMeals.userId, userId))).returning()
+  if (!row) throw notFound('saved meal')
+  return row
 }
 
 export async function deleteSavedMeal(db: Db, userId: string, id: string) {
@@ -451,20 +462,24 @@ export async function logSavedMeal(db: Db, user: User, id: string, date: string,
   if (!z.uuid().safeParse(id).success) throw notFound('saved meal')
   const [m] = await db.select().from(savedMeals).where(and(eq(savedMeals.id, id), eq(savedMeals.userId, user.id))).limit(1)
   if (!m) throw notFound('saved meal')
-  const out: DiaryEntry[] = []
-  for (const i of m.items) {
-    const computed = computeEntry(i.snapshot, i.amount, i.unit)
-    const [row] = await db
-      .insert(diaryEntries)
-      .values({
-        userId: user.id, date, mealSlot: slot, position: await nextPosition(db, user.id, date, slot),
-        foodId: i.foodId, recipeId: i.recipeId, savedMealId: m.id, sourceKind: 'saved_meal', name: i.name, brand: i.snapshot.brand,
-        amount: i.amount, unit: i.unit, ...computed, snapshot: i.snapshot,
-      })
-      .returning()
-    out.push(row)
-  }
-  return out
+  // all of the meal or none of it: a retry after a failure must not log half of it twice
+  return db.transaction(async (txRaw) => {
+    const tx = txRaw as unknown as Db
+    const out: DiaryEntry[] = []
+    for (const i of m.items) {
+      const computed = computeEntry(i.snapshot, i.amount, i.unit)
+      const [row] = await tx
+        .insert(diaryEntries)
+        .values({
+          userId: user.id, date, mealSlot: slot, position: await nextPosition(tx, user.id, date, slot),
+          foodId: i.foodId, recipeId: i.recipeId, savedMealId: m.id, sourceKind: 'saved_meal', name: i.name, brand: i.snapshot.brand,
+          amount: i.amount, unit: i.unit, ...computed, snapshot: i.snapshot,
+        })
+        .returning()
+      out.push(row)
+    }
+    return out
+  })
 }
 
 export const noteSchema = z.object({ text: z.string().trim().max(1000) })

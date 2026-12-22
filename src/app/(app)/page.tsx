@@ -160,15 +160,17 @@ export default function TodayPage() {
       const m = p.slot === slot && day.data && !isLogged(p, day.data.meals.flatMap((x) => x.entries)) ? savedMeals.data?.items.find((x) => x.id === p.mealId) : undefined
       return m ? [{ p, m }] : []
     })
-  async function logPlanned(p: MealPlanItem, name: string) {
+  async function logPlanned(p: MealPlanItem, name: string, nutrients: Totals['totals']) {
     setTicking(p.id)
     try {
-      const r = await api<{ entries: { id: string }[] }>(`/api/v1/saved-meals/${p.mealId}/log`, { body: { date, mealSlot: p.slot } })
+      const r = await api<{ entries?: { id: string }[] }>(`/api/v1/saved-meals/${p.mealId}/log`, { hint: { name, nutrients }, body: { date, mealSlot: p.slot } })
       invalidate('/api/v1/diary', '/api/v1/analytics/')
-      toast(t('mplan.logged', { name }), false, {
+      // waiting offline it has no entries to take back yet; swiping its line away does that
+      const logged = r.entries
+      toast(t('mplan.logged', { name }), false, logged && {
         label: t('common.undo'),
         run: () =>
-          void Promise.all(r.entries.map((e) => api(`/api/v1/diary/entries/${e.id}`, { method: 'DELETE' })))
+          void Promise.all(logged.map((e) => api(`/api/v1/diary/entries/${e.id}`, { method: 'DELETE' })))
             .then(() => invalidate('/api/v1/diary', '/api/v1/analytics/'))
             .catch((e) => toast(errorText(e, t), true)),
       })
@@ -346,7 +348,7 @@ export default function TodayPage() {
               </Link>
             </div>
             {plan.map(({ p, m: sm }) => (
-              <button key={p.id} className="lrow tap meal-again plan-row" disabled={ticking === p.id} onClick={() => void logPlanned(p, sm.name)} aria-label={t('mplan.tick', { name: sm.name })}>
+              <button key={p.id} className="lrow tap meal-again plan-row" disabled={ticking === p.id} onClick={() => void logPlanned(p, sm.name, sm.totals.totals)} aria-label={t('mplan.tick', { name: sm.name })}>
                 <span className="plan-tick" aria-hidden="true"><Icon name="check" /></span>
                 <span className="lrow-m">
                   <span className="lrow-t clamp2">{sm.name}</span>
