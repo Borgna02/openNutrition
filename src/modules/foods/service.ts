@@ -10,10 +10,11 @@ import { energyLooksInconsistent } from '@/lib/nutrients/calc'
 import { HttpError, notFound } from '@/server/http'
 import type { User } from '@/server/session'
 import { LICENSES } from '../sources/licenses'
+import { config } from '@/server/config'
 import { barcodeProviders, searchProvider } from '../sources/registry'
 import { ProviderError, type NormalizedFood } from '../sources/types'
 import { englishFor, vietnameseTokens } from './terms'
-import { dedupeKey, searchKey } from './text'
+import { dedupeKey, searchKey, outsideSearchKey } from './text'
 
 export type Food = typeof foods.$inferSelect
 
@@ -221,7 +222,8 @@ const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** `locale`: the person's language, so a record named in that language (Swiss database) ranks by that name. */
 export async function searchFoods(db: Db, userId: string, input: SearchInput, locale?: string): Promise<{ items: Food[]; hasMore: boolean }> {
-  const key = searchKey(input.q)
+  const asWritten = outsideSearchKey(input.q) ? input.q.toLowerCase().replaceAll('ё', 'е').split(/\s+/).filter(Boolean).slice(0, 8) : null
+  const key = asWritten ? '' : searchKey(input.q)
   const where: SQL[] = [visibleTo(userId), isNull(foods.duplicateOf)]
   if (input.source?.length) where.push(inArray(foods.source, input.source as Food['source'][]))
   if (input.hasBarcode !== undefined) where.push(input.hasBarcode ? sql`${foods.barcode} is not null` : isNull(foods.barcode))
@@ -251,8 +253,9 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
     )
     // the same query in English, for ranking
     const en = tokens.map((t) => englishFor(t, locale)[0] ?? t).join(' ')
-    // token match OR trigram word similarity, so "protien" still finds "protein"
-    where.push(sql`((${allTokens}) or word_similarity(${key}, ${foods.searchText}) >= 0.45)`)
+    // token match OR trigram word similarity, so "protien" still finds "protein". The operator and not
+    // the function: only the operator can use the trigram index (#118). Its limit is set below.
+    where.push(sql`((${allTokens}) or ${key} <% ${foods.searchText})`)
     const first = englishFor(tokens[0], locale)[0] ?? tokens[0]
     const unusual = UNUSUAL.filter((w) => !key.includes(w.slice(0, 5)))
     const staple = [...STAPLE, ...(STAPLE_FOR[tokens[0]] ?? [])].filter((w) => !key.includes(w))
@@ -278,6 +281,17 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
       sql`greatest(word_similarity(${key}, ${foods.searchText}), word_similarity(${en}, ${foods.searchText})) desc`,
       sql`length(${foods.searchText}) asc`,
       desc(foods.completeness),
+    ]
+  } else if (asWritten) {
+    // no index for this, but it is rare, and the right foods late beat the wrong ones at once
+    const written = sql`replace(lower(${foods.name} || ' ' || coalesce(${foods.brand}, '') || ' ' || ${foods.names}::text), 'ё', 'е')`
+    for (const w of asWritten) where.push(sql`${written} like ${'%' + escapeLike(w) + '%'}`)
+    order = [
+      ...(input.sort === 'protein' ? [proteinDensity] : []),
+      sql`(case when replace(lower(${foods.name}), 'ё', 'е') like ${escapeLike(asWritten.join(' ')) + '%'} then 0 else 1 end)`,
+      sql`length(${foods.name})`,
+      desc(foods.completeness),
+      sql`${foods.id}`,
     ]
   } else {
     order = [...(input.sort === 'protein' ? [proteinDensity] : []), desc(foods.completeness), sql`${foods.name}`]
@@ -305,13 +319,17 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
     .select({ ...Object.fromEntries(Object.keys(getTableColumns(foods)).map((k) => [k, ranked[k as keyof typeof ranked]])), pos: ranked.pos, copy: sql<number>`row_number() over (partition by ${ranked.searchText} order by ${ranked.pos})`.as('copy') })
     .from(ranked)
     .as('copies')
-  const rows = await db
-    .select()
-    .from(copies)
-    .where(sql`${copies.copy} = 1`)
-    .orderBy(copies.pos)
-    .limit(input.pageSize + 1)
-    .offset((input.page - 1) * input.pageSize)
+  const rows = await db.transaction(async (tx) => {
+    // for this query only: how alike a word must be, and no compiling of a query that runs once
+    await tx.execute(sql`select set_config('pg_trgm.word_similarity_threshold', '0.45', true), set_config('jit', 'off', true)`)
+    return tx
+      .select()
+      .from(copies)
+      .where(sql`${copies.copy} = 1`)
+      .orderBy(copies.pos)
+      .limit(input.pageSize + 1)
+      .offset((input.page - 1) * input.pageSize)
+  })
   const items = rows.map(({ copy: _c, pos: _p, ...f }) => f as Food)
   return { items: items.slice(0, input.pageSize), hasMore: items.length > input.pageSize }
 }
@@ -346,7 +364,22 @@ export async function searchExternal(db: Db, userId: string, providerId: string,
     throw providerHttpError(e)
   }
   if (!p.persistable || found.length === 0) return []
-  const ids = await upsertFoods(db, found)
+  // the search service runs days behind and knows no traces: it adds products, and changes one we have
+  // only when its record is the newer one
+  const have = new Map(
+    (await db.select({ id: foods.id, source: foods.source, sourceId: foods.sourceId, at: foods.sourceUpdatedAt, scores: foods.scores }).from(foods).where(and(eq(foods.source, found[0].source), inArray(foods.sourceId, found.map((f) => f.sourceId))))).map((r) => [r.sourceId, r]),
+  )
+  const write = found.flatMap((f) => {
+    const old = have.get(f.sourceId)
+    if (!old) return [f]
+    if (old.at && (!f.sourceUpdatedAt || f.sourceUpdatedAt <= old.at)) return []
+    return [{ ...f, scores: { ...old.scores, ...f.scores } }]
+  })
+  const added = new Map((await upsertFoods(db, write)).map((r) => [r.sourceId, r.id]))
+  const ids = found.flatMap((f) => {
+    const id = added.get(f.sourceId) ?? have.get(f.sourceId)?.id
+    return id ? [{ id }] : []
+  })
   const rows = await db.select().from(foods).where(and(inArray(foods.id, ids.map((i) => i.id)), visibleTo(userId)))
   const order = new Map(ids.map((r, i) => [r.id, i]))
   return rows.sort((a, b) => order.get(a.id)! - order.get(b.id)!)
@@ -373,6 +406,7 @@ const inflight = new Map<string, Promise<BarcodeResult>>()
 const NEGATIVE_TTL = 10 * 60_000
 
 export function clearBarcodeCaches() {
+  refreshTried.clear()
   negativeCache.clear()
   inflight.clear()
 }
@@ -389,6 +423,40 @@ async function localBarcode(db: Db, userId: string, keys: string[]): Promise<Foo
   return rows[0]?.food ?? null
 }
 
+const REFRESH_AFTER = 7 * 86_400_000
+/** tried a moment ago (and failed, or nothing came back): not again on every scan */
+const refreshTried = new Map<string, number>()
+
+/** An Open Food Facts product whose label was read more than a week ago: people correct them there (#135). */
+function isStale(f: Food, now = Date.now()): boolean {
+  if (f.source !== 'off' || !config().OFF_ENABLED) return false
+  if (now - (f.importedAt?.getTime() ?? 0) < REFRESH_AFTER) return false
+  return now - (refreshTried.get(f.id) ?? 0) > NEGATIVE_TTL
+}
+
+/**
+ * Reads an Open Food Facts product again and stores what it says now. What is already in the diary
+ * keeps its numbers (entries carry their own copy). A product that is gone there, or came back
+ * without a name, leaves ours as it is.
+ */
+export async function refreshFood(db: Db, userId: string, f: Food): Promise<Food | null> {
+  if (f.source !== 'off') throw new HttpError(400, 'not_refreshable', 'Only products from Open Food Facts can be updated')
+  const off = barcodeProviders().find((p) => p.id === 'off')
+  if (!off?.lookupBarcode) throw new HttpError(400, 'provider_unavailable', 'Open Food Facts is switched off on this server')
+  refreshTried.set(f.id, Date.now())
+  if (refreshTried.size > 5000) refreshTried.clear()
+  let found: NormalizedFood | null
+  try {
+    found = await off.lookupBarcode(f.sourceId)
+  } catch (e) {
+    throw providerHttpError(e)
+  }
+  if (!found) return null
+  // the same record, even where the provider writes the code with another number of zeros in front
+  await upsertFoods(db, [{ ...found, sourceId: f.sourceId }])
+  return getFood(db, userId, f.id)
+}
+
 /**
  * Local catalogue first; then each configured provider once. Concurrent scans of the same
  * code share one request, and misses are remembered for ten minutes so a product that is
@@ -399,7 +467,13 @@ export async function lookupBarcode(db: Db, userId: string, raw: string, format?
   if (!n) return { status: 'invalid' }
   const keys = allBarcodeKeys(n)
   const local = await localBarcode(db, userId, keys)
-  if (local) return { status: 'found', origin: 'local', food: local }
+  if (local) {
+    if (!isStale(local)) return { status: 'found', origin: 'local', food: local }
+    // wait a moment for the corrected label, but never keep someone at the shelf waiting: a slow answer
+    // is stored when it comes and shows on the next scan
+    const fresh = await Promise.race([refreshFood(db, userId, local).catch(() => null), new Promise<null>((r) => setTimeout(r, 2500, null))])
+    return fresh ? { status: 'found', origin: 'provider', provider: 'Open Food Facts', food: fresh } : { status: 'found', origin: 'local', food: local }
+  }
 
   const neg = negativeCache.get(n.canonical)
   if (neg && neg > Date.now()) return { status: 'not_found', barcode: n.canonical, providerErrors: [] }

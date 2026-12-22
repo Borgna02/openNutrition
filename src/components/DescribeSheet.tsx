@@ -17,6 +17,7 @@ import { localISO } from '@/lib/client/format'
 import { foodName } from '@/lib/client/foodName'
 import { nutrientsFor } from '@/lib/nutrients/calc'
 import type { Food } from '@/lib/client/types'
+import { isNativeApp } from '@/lib/client/native'
 import { speechLocale } from '@/i18n/locales'
 import { aiPrompt, parsePasted } from '@/lib/aiText'
 import { copyText } from '@/lib/client/clipboard'
@@ -35,9 +36,10 @@ interface Item {
   pasted?: boolean
 }
 
-type Recognition = { lang: string; interimResults: boolean; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onend: () => void; onerror: () => void; start: () => void; stop: () => void }
+type Recognition = { lang: string; interimResults: boolean; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onend: () => void; onerror: (e?: { error?: string }) => void; start: () => void; stop: () => void }
 const speechCtor = (): (new () => Recognition) | null => {
-  if (typeof window === 'undefined') return null
+  // inside the apps the keyboard's own dictation does this; the iPhone web view offers the button and then never listens
+  if (typeof window === 'undefined' || isNativeApp()) return null
   const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition }
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null
 }
@@ -75,9 +77,18 @@ function DescribeBody({ onClose, date, meal }: { onClose: () => void; date: stri
     r.interimResults = false
     r.onresult = (e) => setText((s) => [s, e.results[0][0].transcript].filter(Boolean).join(', '))
     r.onend = () => setListening(null)
-    r.onerror = () => setListening(null)
+    r.onerror = (e) => {
+      setListening(null)
+      // stopped by hand, or nothing said: no need to complain
+      if (e?.error !== 'aborted' && e?.error !== 'no-speech') toast(t('describe.speakFailed'), true)
+    }
     setListening(r)
-    r.start()
+    try {
+      r.start()
+    } catch {
+      setListening(null)
+      toast(t('describe.speakFailed'), true)
+    }
   }
 
   async function find() {

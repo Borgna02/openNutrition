@@ -5,7 +5,7 @@ import { and, desc, eq, gte, lte, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
 import { bodyWeights, checkIns, diaryEntries, type MacroTargets } from '@/db/schema'
-import { consecutiveDays, estimateExpenditure, KCAL_PER_KG, proposeTargets } from '@/lib/expenditure'
+import { consecutiveDays, estimateExpenditure, KCAL_PER_KG, missingForEstimate, proposeTargets, READY_CONFIDENCE } from '@/lib/expenditure'
 import { paceKgPerWeek, suggestTargets } from '@/lib/targets'
 import { liftTrends, sessionKcal, strengthVerdict } from '@/lib/training'
 import { HttpError } from '@/server/http'
@@ -108,11 +108,9 @@ export async function checkInState(db: Db, user: User, today: string) {
   const pace = wantedPace(user, trendKg)
   const [last] = await db.select().from(checkIns).where(eq(checkIns.userId, user.id)).orderBy(desc(checkIns.date)).limit(1)
   const history = await db.select().from(checkIns).where(eq(checkIns.userId, user.id)).orderBy(desc(checkIns.date)).limit(12)
-  const ready = est.basis !== null && est.confidence >= 0.25 && trendKg !== null
+  const ready = est.basis !== null && est.confidence >= READY_CONFIDENCE && trendKg !== null
   const due = ready && !user.settings.checkIn?.paused && (!last || daysBetween(last.date, today) >= 7)
   const proposal = ready ? proposeTargets({ tdee: est.tdee, trendKg: trendKg!, kgPerWeek: pace.kgPerWeek, current, floor: floorFor(user), perKg: user.settings.macroPerKg }) : null
-  // what is still missing before the first estimate, in plain numbers
-  const recent = days.slice(-21)
   // openGym: strength next to the diet, and what the sessions roughly cost (already inside the estimate)
   const og = await openGymTraining(db, user.id, addDays(today, -34), today)
   const recentSessions = og.workouts.filter((w) => w.d >= addDays(today, -20) && w.d <= to)
@@ -125,7 +123,8 @@ export async function checkInState(db: Db, user: User, today: string) {
         verdict: strengthVerdict(trends),
       }
     : null
-  const missing = ready ? null : { completeDays: Math.max(0, 7 - recent.filter((d) => d.intake !== undefined).length), weighIns: Math.max(0, 3 - recent.filter((d) => d.weightKg !== undefined).length) }
+  // what is still missing before the first estimate, in plain numbers
+  const missing = ready ? null : missingForEstimate(days, prior)
   return {
     today,
     ready,

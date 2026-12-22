@@ -1,6 +1,7 @@
 // The page's side of the on-phone server: a fetch that asks the worker instead of the network.
 // Only /api/ paths of this app go there; everything else is a normal fetch.
-import type { FromWorker, LocalRequest, ToWorker } from './protocol'
+import { callNative, hasPlugin } from '@/lib/client/native'
+import type { FromWorker, LocalRequest, NativeGet, ToWorker } from './protocol'
 
 let worker: Worker | null = null
 let nextId = 1
@@ -8,6 +9,20 @@ const waiting = new Map<number, { resolve: (r: Response) => void; reject: (e: un
 const bootListeners = new Set<(step: string) => void>()
 let bootStep = 'opening'
 let bootError: string | null = null
+
+/** Only the app can do this one (see shims/nativeGet.ts); status 0 = could not reach it. */
+async function nativeGet(w: Worker, get: NativeGet) {
+  let out = { status: 0, body: '' }
+  try {
+    if (hasPlugin('CapacitorHttp')) {
+      const r = await callNative<{ status: number; data: unknown }>('CapacitorHttp', 'request', { url: get.url, method: 'GET', headers: get.headers, connectTimeout: 10_000, readTimeout: 15_000 })
+      out = { status: r.status, body: typeof r.data === 'string' ? r.data : JSON.stringify(r.data) }
+    }
+  } catch {
+    // no connection: the worker reports it like any failed request
+  }
+  w.postMessage({ type: 'native-got', id: get.id, ...out } satisfies ToWorker)
+}
 
 function start(): Worker {
   if (worker) return worker
@@ -20,6 +35,8 @@ function start(): Worker {
     } else if (m.type === 'boot-error') {
       bootError = m.message
       bootListeners.forEach((fn) => fn('error'))
+    } else if (m.type === 'native-get') {
+      void nativeGet(w, m.get)
     } else if (m.type === 'response') {
       const p = waiting.get(m.res.id)
       if (!p) return

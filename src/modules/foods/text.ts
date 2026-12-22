@@ -22,6 +22,15 @@ export function searchKey(...parts: (string | null | undefined)[]): string {
     .trim()
 }
 
+/**
+ * Letters the search key cannot keep (Cyrillic, Greek, Arabic, kana, Hangul ...). A query with any of
+ * them has an empty or meaningless key, which used to list arbitrary foods (#161), so it is looked up
+ * in the names as they are written.
+ */
+export function outsideSearchKey(q: string): boolean {
+  return (q.normalize('NFC').match(/\p{L}/gu) ?? []).some((c) => !searchKey(c))
+}
+
 /** Name + brand key for duplicate detection: punctuation-free, word-sorted. */
 export function dedupeKey(name: string, brand: string | null | undefined): string {
   return searchKey(brand, name).split(' ').filter(Boolean).sort().join(' ')

@@ -42,6 +42,7 @@ export default defineConfig({
         E2E_PORT: String(PORT),
         AI_PROVIDER: 'mock',
         OFF_BASE_URL: 'http://localhost:3299',
+        OFF_SEARCH_URL: 'http://localhost:3299',
         OPENGYM_URL: 'http://localhost:3298',
         DSLD_ENABLED: 'false',
         USDA_ENABLED: 'false',

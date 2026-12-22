@@ -1,6 +1,7 @@
 // The server, inside the app: a Web Worker that answers the page's /api requests with the very
 // route handlers a real server uses (src/app/api), over a database in IndexedDB.
 import './shims/globals'
+import { takeNativeAnswer } from './shims/nativeGet'
 import { ROUTES } from './routes.gen'
 import { backup, bootTimes, getDb, onBootStep, restore } from './shims/db'
 import type { FromWorker, LocalRequest, LocalResponse, ToWorker } from './protocol'
@@ -91,6 +92,7 @@ async function answer(r: LocalRequest) {
 
 self.addEventListener('message', (ev: MessageEvent<ToWorker>) => {
   const m = ev.data
+  if (takeNativeAnswer(m)) return
   if (m.type === 'request') void answer(m.req)
   else if (m.type === 'abort') running.get(m.id)?.abort()
 })

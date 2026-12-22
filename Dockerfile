@@ -11,7 +11,7 @@ RUN npm ci --no-audit --no-fund
 FROM deps AS build
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm run build
+RUN npm run build && npm run build:invite
 
 FROM deps AS tools
 COPY . .
@@ -27,6 +27,8 @@ COPY --from=build --chown=app:app /app/.next/standalone ./
 COPY --from=build --chown=app:app /app/.next/static ./.next/static
 COPY --from=build --chown=app:app /app/public ./public
 COPY --from=build --chown=app:app /app/drizzle ./drizzle
+# docker compose exec app node invite.mjs "Name"
+COPY --from=build --chown=app:app /app/.next/invite.mjs ./invite.mjs
 USER app
 EXPOSE 3000
 VOLUME ["/data"]

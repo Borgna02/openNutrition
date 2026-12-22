@@ -9,6 +9,10 @@ const ALPHA = 0.1 // trend weight smoothing per day
 const WINDOW = 21 // days of intake and trend slope behind each estimate
 const MIN_COMPLETE_IN_WEEK = 4
 const MIN_COMPLETE_IN_WINDOW = 7
+const MIN_WEIGH_INS = 3
+const MIN_SPAN = 10 // days between the first and the last weigh-in
+/** the first estimate is shown at this confidence: about a week of days that moved it */
+export const READY_CONFIDENCE = 0.25
 
 export interface ExpDay {
   date: string
@@ -99,7 +103,7 @@ export function estimateExpenditure(days: ExpDay[], prior: number): ExpResult {
     const weighIns = pts.length
     const span = weighIns ? pts[weighIns - 1].x - pts[0].x : 0
     let updated = false
-    if (week >= MIN_COMPLETE_IN_WEEK && complete.length >= MIN_COMPLETE_IN_WINDOW && weighIns >= 3 && span >= 10) {
+    if (week >= MIN_COMPLETE_IN_WEEK && complete.length >= MIN_COMPLETE_IN_WINDOW && weighIns >= MIN_WEIGH_INS && span >= MIN_SPAN) {
       const meanIntake = complete.reduce((a, x) => a + x.intake!, 0) / complete.length
       const kgPerDay = slope(pts)
       const observed = meanIntake - kgPerDay * KCAL_PER_KG
@@ -114,6 +118,44 @@ export function estimateExpenditure(days: ExpDay[], prior: number): ExpResult {
     return { date: d.date, trendKg: trend[i] === null ? null : Math.round(trend[i]! * 100) / 100, tdee: Math.round(tdee), updated }
   })
   return { points, tdee: Math.round(tdee), confidence: Math.round(evidence * 100) / 100, basis }
+}
+
+export interface Missing {
+  /** fully logged days still needed, counting the last week's own minimum */
+  completeDays: number
+  weighIns: number
+  /** everything is logged that needs to be; this many more days until the first estimate */
+  waitDays: number
+}
+
+/**
+ * What is still missing before the first estimate, in days. Not a second set of rules: it asks the
+ * estimate itself, by playing on with days logged completely, so "0 more days" cannot stand next to
+ * "not enough data" (#110).
+ */
+export function missingForEstimate(days: ExpDay[], prior: number): Missing | null {
+  const isReady = (d: ExpDay[]) => {
+    const e = estimateExpenditure(d, prior)
+    return e.basis !== null && e.confidence >= READY_CONFIDENCE
+  }
+  if (isReady(days)) return null
+  const win = days.slice(-WINDOW)
+  const logged = win.filter((d) => d.intake !== undefined)
+  const week = days.slice(-7).filter((d) => d.intake !== undefined).length
+  const completeDays = Math.max(0, MIN_COMPLETE_IN_WINDOW - logged.length, MIN_COMPLETE_IN_WEEK - week)
+  const weighIns = Math.max(0, MIN_WEIGH_INS - win.filter((d) => d.weightKg !== undefined).length)
+  const lastDay = days.at(-1)
+  if (!lastDay) return { completeDays, weighIns, waitDays: WINDOW }
+  const intake = logged.at(-1)?.intake ?? prior
+  const weightKg = [...days].reverse().find((d) => d.weightKg !== undefined)?.weightKg ?? 75
+  const ahead = [...days]
+  let waitDays = 0
+  while (waitDays < 2 * WINDOW) {
+    waitDays++
+    ahead.push({ date: new Date((dayIndex(lastDay.date) + waitDays) * DAY).toISOString().slice(0, 10), intake, weightKg })
+    if (isReady(ahead)) break
+  }
+  return { completeDays, weighIns, waitDays }
 }
 
 /** Fills the dates between first and last so the estimate can walk day by day. */

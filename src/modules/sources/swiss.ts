@@ -163,3 +163,19 @@ export function swissNames(header: (string | null)[], rows: (string | number | n
   })
   return { lang, items }
 }
+
+const EDITION = { fr: 'French', it: 'Italian', en: 'English', de: 'German' } as const
+
+/** Why a workbook cannot be imported as the main (German) edition, or null when it can. */
+export function swissEdition(sheets: { sheet: string; rows: (string | number | null)[][] }[]): string | null {
+  const wanted = sheets.filter((s) => /Generisch|Marken/i.test(s.sheet))
+  if (wanted.length) return null
+  for (const s of sheets) {
+    for (const row of s.rows.slice(0, 10)) {
+      const lang = swissNames(row.map((c) => (c === null || c === undefined ? null : String(c))), [])?.lang
+      if (lang && lang !== 'de')
+        return `This is the ${EDITION[lang]} edition of the Swiss Food Composition Database. Import the German one first (Schweizer_Nahrwertdatenbank.xlsx from https://naehrwertdaten.ch/de/downloads/), then add this one for its names: npm run import:swiss-names -- <file>`
+    }
+  }
+  return `No sheet "Generische Lebensmittel" or "Markenprodukte" in that workbook (found: ${sheets.map((s) => s.sheet).join(', ') || 'none'}). Download Schweizer_Nahrwertdatenbank.xlsx from https://naehrwertdaten.ch/de/downloads/`
+}

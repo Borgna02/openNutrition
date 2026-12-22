@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs'
-import { inArray, sql } from 'drizzle-orm'
+import { eq, inArray, sql } from 'drizzle-orm'
 import { foods } from '@/db/schema'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { call, freshDb, runMigration, signUp } from '../helpers'
 import { GET as search, POST as contribute } from '@/app/api/v1/foods/route'
 import { GET as getFood } from '@/app/api/v1/foods/[id]/route'
+import { POST as refresh } from '@/app/api/v1/foods/[id]/refresh/route'
 import { GET as barcode } from '@/app/api/v1/barcode/[code]/route'
 import { GET as recent } from '@/app/api/v1/foods/recent-searches/route'
 import { GET as duplicates } from '@/app/api/v1/foods/[id]/duplicates/route'
@@ -185,6 +186,18 @@ describe('import idempotency', () => {
     const [a] = await upsertFoods(h.db, [f])
     const r = await call(getFood, 'GET', '/x', { cookie: alice.cookie, params: { id: a.id } })
     expect(r.json.food.name).toBe('Pan integral')
+  })
+})
+
+describe('names outside the search key (#161)', () => {
+  it('finds Cyrillic names as written, and nothing instead of anything', async () => {
+    await upsertFoods(h.db, [base({ sourceId: 'ru1', name: 'Творог 5 %' }), base({ sourceId: 'ru2', name: 'Buckwheat', names: { ru: 'Гречка' } }), base({ sourceId: 'ru3', name: 'Свёкла' })])
+    const names = async (q: string) => (await call(search, 'GET', `/x?q=${encodeURIComponent(q)}`, { cookie: alice.cookie })).json.items.map((f: { name: string }) => f.name)
+    expect(await names('творог')).toEqual(['Творог 5 %'])
+    expect(await names('ТВОРОГ 5')).toEqual(['Творог 5 %'])
+    expect(await names('гречка')).toEqual(['Buckwheat'])
+    expect(await names('свекла')).toEqual(['Свёкла'])
+    expect(await names('чай')).toEqual([])
   })
 })
 
@@ -409,5 +422,40 @@ describe('searching in other languages', () => {
     expect(by['tw-names']).toBe('pork floss 豬肉鬆')
     expect(by['tw-only']).toBe('鹹酥雞')
     expect(by['tw-latin']).toBe('dau phu')
+  })
+})
+
+describe('labels corrected on Open Food Facts (#135)', () => {
+  const code = '3017620422003'
+  const answer = (energy: number) => new Response(JSON.stringify({ ...nutella, product: { ...nutella.product, nutriments: { ...nutella.product.nutriments, 'energy-kcal_100g': energy } } }), { status: 200 })
+  const age = (days: number) => h.db.update(foods).set({ importedAt: new Date(Date.now() - days * 86_400_000) }).where(eq(foods.sourceId, code))
+  const scan = async () => (await call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code } })).json
+  afterEach(() => clearBarcodeCaches())
+
+  it('reads the label again after a week, and keeps ours when that fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => answer(539)))
+    await h.db.delete(foods).where(eq(foods.sourceId, code))
+    const first = await scan()
+    expect(first.food.nutrients.energy).toBe(539)
+    const corrected = vi.fn(async () => answer(495))
+    vi.stubGlobal('fetch', corrected)
+    expect((await scan()).food.nutrients.energy).toBe(539)
+    expect(corrected).not.toHaveBeenCalled()
+    await age(8)
+    const again = await scan()
+    expect(again.food).toMatchObject({ id: first.food.id, nutrients: { energy: 495 } })
+    await age(8)
+    clearBarcodeCaches()
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline') }))
+    expect((await scan()).food.nutrients.energy).toBe(495)
+  })
+
+  it('updates on request, for Open Food Facts products only', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => answer(500)))
+    const id = (await scan()).food.id
+    const r = await call(refresh, 'POST', '/x', { cookie: alice.cookie, params: { id } })
+    expect(r.json).toMatchObject({ found: true, food: { id, nutrients: { energy: 500 } } })
+    const [usda] = await upsertFoods(h.db, [base({ sourceId: 'not-off' })])
+    expect((await call(refresh, 'POST', '/x', { cookie: alice.cookie, params: { id: usda.id } })).status).toBe(400)
   })
 })

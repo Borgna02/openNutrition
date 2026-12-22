@@ -132,15 +132,19 @@ export interface FoodSheetProps {
 }
 
 export function FoodSheet(props: FoodSheetProps) {
-  const { open, onClose, food, entry, date, meal } = props
+  const { open, onClose, entry, date, meal } = props
+  // the same product, read again from Open Food Facts while the sheet was open
+  const [updated, setUpdated] = useState<SheetFood | null>(null)
+  const isUpdated = !!updated && !!props.food && updated.foodId === props.food.foodId
+  const food = isUpdated ? { ...updated, last: props.food!.last } : props.food
   return (
     <Sheet open={open} onClose={onClose}>
-      {food && <FoodForm key={`${entry?.id ?? ''}|${food.foodId ?? food.recipeId ?? food.name}|${date}|${meal}`} {...props} food={food} />}
+      {food && <FoodForm key={`${entry?.id ?? ''}|${food.foodId ?? food.recipeId ?? food.name}|${date}|${meal}|${isUpdated}`} {...props} food={food} onUpdated={setUpdated} />}
     </Sheet>
   )
 }
 
-function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', favourite, onLogged, footer }: FoodSheetProps & { food: SheetFood }) {
+function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', favourite, onLogged, footer, onUpdated }: FoodSheetProps & { food: SheetFood; onUpdated: (f: SheetFood) => void }) {
   const { t, fmt, user } = useApp()
   const imperial = user.unitSystem === 'imperial'
   // the allergens this person avoids, as the label declares them
@@ -241,6 +245,22 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
       toast(entry ? t('common.saved') : t('add.logged', { name: localName(food.names, user.locale) ?? food.name }))
       onLogged?.()
       onClose()
+    } catch (e) {
+      toast(errorText(e, t), true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function refresh() {
+    setBusy(true)
+    try {
+      const r = await api<{ food: Food; found: boolean }>(`/api/v1/foods/${food.foodId}/refresh`, { method: 'POST' })
+      if (r.found) {
+        onUpdated(sheetFoodFromFood(r.food))
+        invalidate('/api/v1/foods/')
+      }
+      toast(t(r.found ? 'food.refreshed' : 'food.refreshNone'))
     } catch (e) {
       toast(errorText(e, t), true)
     } finally {
@@ -418,6 +438,9 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
               </>
             )}
           </p>
+          {food.source === 'off' && food.foodId && !entry && (
+            <button className="btn plain mt-2" disabled={busy} onClick={() => void refresh()}><Icon name="rotate" /> {t('food.refresh')}</button>
+          )}
           {food.source === 'user' && food.foodId && (food.createdBy === user.id || user.role === 'admin') && (
             <Link className="btn plain mt-2" href={`/contribute?edit=${food.foodId}`}><Icon name="pencil" /> {t('contribute.edit')}</Link>
           )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { consecutiveDays, estimateExpenditure, proposeTargets, trendWeights, type ExpDay } from '@/lib/expenditure'
+import { consecutiveDays, estimateExpenditure, proposeTargets, trendWeights, type ExpDay, missingForEstimate } from '@/lib/expenditure'
 
 // a small seeded random number generator, so the simulated person is the same on every run
 function rng(seed: number) {
@@ -99,5 +99,24 @@ describe('check-in proposal', () => {
     const tight = proposeTargets({ tdee: 1500, trendKg: 120, kgPerWeek: -1, current: {}, floor: 1200, perKg: { protein: 3, fat: 2 } })
     expect(tight.protein * 4 + tight.fat * 9).toBeLessThanOrEqual(tight.energy)
     expect(tight.carbohydrate).toBe(0)
+  })
+})
+
+describe('missingForEstimate (#110)', () => {
+  const day = (i: number) => new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10)
+  const full = (n: number) => Array.from({ length: n }, (_, i) => ({ date: day(i), intake: 2000, weightKg: 80 }))
+  const ready = (d: ReturnType<typeof full>) => missingForEstimate(d, 2200) === null
+
+  it('names exactly the number of days after which the estimate is there', () => {
+    for (const n of [1, 6, 7, 10, 12, 15]) {
+      const m = missingForEstimate(full(n), 2200)!
+      expect(ready(full(n + m.waitDays - 1))).toBe(false)
+      expect(ready(full(n + m.waitDays))).toBe(true)
+    }
+  })
+  it('asks for days when the last week was hardly logged, even with enough in three weeks', () => {
+    const d = full(21).map((x, i) => (i > 14 ? { date: x.date, weightKg: 80 } : x))
+    const m = missingForEstimate(d.slice(6).map((x, i) => (i < 4 ? { date: x.date, weightKg: 80 } : x)), 2200)
+    expect(m?.completeDays).toBeGreaterThan(0)
   })
 })

@@ -40,7 +40,7 @@ You decide how the door works. Three ways:
 | Setup | Set | What happens |
 |---|---|---|
 | Open | nothing (the default) | Anyone who reaches the server can create an account. Fine at home, not on the internet. |
-| Invite only | `REGISTRATION_OPEN=false` | Everyone signs in. A new person needs an invite code from the admin: Settings, Account, Invites (or `npm run invite -- "Name"`). A code works once and runs out after 7 days. Use this when the server is reachable from the internet. |
+| Invite only | `REGISTRATION_OPEN=false` | Everyone signs in. A new person needs an invite code from the admin: Settings, Account, Invites (or on the command line: `docker compose exec app node invite.mjs "Name"`, without Docker `npm run invite -- "Name"`). A code works once and runs out after 7 days. Use this when the server is reachable from the internet. |
 | No sign-in | `LOGIN_REQUIRED=false` | No sign-in screen at all. Whoever opens the app is the one user. Only for a server that nothing but you can reach (home network, VPN). |
 
 `LOGIN_REQUIRED=false` means exactly what it says: anyone who can reach the address reads and changes your

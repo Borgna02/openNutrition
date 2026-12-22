@@ -8,6 +8,7 @@ import { haptic } from '@/lib/client/haptics'
 import Icon from './Icon'
 import { ApiError } from '@/lib/client/api'
 import { TipQueue } from '@/lib/client/tips'
+import { parseDecimal } from '@/lib/decimal'
 import { translator } from '@/i18n'
 
 /**
@@ -132,7 +133,7 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
   )
 }
 
-/** Decimal input that accepts both "1.5" and "1,5" and reports null for empty. */
+/** Decimal input that accepts "1.5", "1,5" and thousands separators (lib/decimal.ts), and reports null for empty. */
 export function NumberInput({
   value,
   onChange,
@@ -199,10 +200,9 @@ export function NumberInput({
         fresh.current = false
       }}
       onChange={(e) => {
-        const s = e.target.value.replace(',', '.')
-        if (!/^\d*\.?\d*$/.test(s)) return
+        const n = parseDecimal(e.target.value, document.documentElement.lang)
+        if (n === undefined) return
         setText(e.target.value)
-        const n = s === '' || s === '.' ? null : Number(s)
         const v = n !== null && n >= min ? n : n === null ? null : min
         last.current = v
         onChange(v)
@@ -363,6 +363,17 @@ export function Sheet({ open, onClose, title, children, labelledBy, full }: { op
     document.body,
   )
 }
+
+/**
+ * The back button of the Android app asks here first: true when it closed what lies on top of the
+ * page (a sheet, the tour), so the app does not leave the page or itself from under it.
+ */
+if (typeof window !== 'undefined')
+  (window as unknown as { __onBack?: () => boolean }).__onBack = () => {
+    if (!document.querySelector('.sheet[role=dialog], [role=dialog][aria-modal=true]')) return false
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    return true
+  }
 
 export function Empty({ icon = 'leaf', title, children, action }: { icon?: string; title: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (

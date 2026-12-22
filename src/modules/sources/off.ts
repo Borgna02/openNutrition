@@ -287,6 +287,38 @@ export function normalizeOffProduct(p: any): NormalizedFood | null {
   }
 }
 
+/** What a search hit is asked for: the names of the search service, which differ from the product API's. */
+const HIT_FIELDS = OFF_FIELDS.replace('categories_tags', 'categories').replace('allergens_tags', 'allergens').replace('traces_tags', 'traces')
+
+/** "xx:western-family" is how the search service stores a brand; the product API says "Western Family". */
+function hitBrand(v: unknown): string {
+  const s = String(v ?? '').replace(/^[a-z]{2}:/, '').trim()
+  // only a slug is put back into words; a brand kept as it was typed stays
+  return /^[\p{Ll}\d]+(-[\p{Ll}\d]+)*$/u.test(s) ? s.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : s
+}
+
+/** A hit of search.openfoodfacts.org in the shape of the product API. */
+export function productFromHit(h: any): any {
+  return {
+    ...h,
+    brands: Array.isArray(h?.brands) ? h.brands.map(hitBrand).filter(Boolean).join(', ') : h?.brands,
+    categories_tags: h?.categories,
+    allergens_tags: h?.allergens,
+    traces_tags: h?.traces,
+  }
+}
+
+/** The search box as a query for that service: its signs (quotes, colons, brackets) are not a query language here. */
+export function offQuery(q: string, countryTag?: string): string {
+  const words = q
+    .replace(/[+\-!(){}[\]^"~*?:\\/&|<>=]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => (/^(AND|OR|NOT)$/.test(w) ? w.toLowerCase() : w))
+    .join(' ')
+  return countryTag && words ? `${words} countries:"${countryTag}"` : words
+}
+
 const readThrottle = new ProviderThrottle('Open Food Facts', 100, 60_000)
 const searchThrottle = new ProviderThrottle('Open Food Facts', 10, 60_000)
 
@@ -307,24 +339,19 @@ export function offAdapter(): FoodSourceAdapter {
       return normalizeOffProduct({ ...data.product, code: data.product.code ?? data.code ?? gtin })
     },
     async search(query, opts = {}) {
+      // the old search (cgi/search.pl) answers only people signed in to Open Food Facts since December 2026
+      const q = offQuery(query, opts.countryTag)
+      if (!q) return []
       searchThrottle.take()
-      const u = new URL(`${c.OFF_BASE_URL}/cgi/search.pl`)
-      u.searchParams.set('search_terms', query)
-      u.searchParams.set('search_simple', '1')
-      u.searchParams.set('action', 'process')
-      u.searchParams.set('json', '1')
+      const u = new URL(`${c.OFF_SEARCH_URL}/search`)
+      u.searchParams.set('q', q)
       u.searchParams.set('page', String(opts.page ?? 1))
       u.searchParams.set('page_size', String(Math.min(opts.pageSize ?? 20, 50)))
-      u.searchParams.set('fields', OFF_FIELDS)
-      if (opts.countryTag) {
-        u.searchParams.set('tagtype_0', 'countries')
-        u.searchParams.set('tag_contains_0', 'contains')
-        u.searchParams.set('tag_0', opts.countryTag)
-      }
+      u.searchParams.set('fields', HIT_FIELDS)
       const r = await fetchJson('Open Food Facts', u.toString(), { headers, signal: opts.signal, timeoutMs: c.OFF_TIMEOUT_MS * 2 })
       const data = r.data as any
-      if (!data || !Array.isArray(data.products)) throw new ProviderError('Open Food Facts', 'invalid_response', 'Unexpected search response')
-      return data.products.map(normalizeOffProduct).filter((x: NormalizedFood | null): x is NormalizedFood => x !== null)
+      if (!data || !Array.isArray(data.hits)) throw new ProviderError('Open Food Facts', 'invalid_response', 'Unexpected search response')
+      return data.hits.map((h: any) => normalizeOffProduct(productFromHit(h))).filter((x: NormalizedFood | null): x is NormalizedFood => x !== null)
     },
   }
 }

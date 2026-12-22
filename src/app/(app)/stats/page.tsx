@@ -5,6 +5,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Fragment, useMemo, useState } from 'react'
+import { missingText } from '@/lib/client/checkin'
 import { useApp } from '@/components/AppProvider'
 import { DataTable } from '@/components/charts'
 import { Heatmap, type HeatDay } from '@/components/Heatmap'
@@ -330,14 +331,14 @@ export default function StatsPage() {
 /** The adaptive expenditure in one line, with a way into the weekly check-in. */
 function ExpenditureRow() {
   const { t, fmt } = useApp()
-  const r = useApi<{ ready: boolean; due: boolean; estimate: { tdee: number }; missing: { completeDays: number; weighIns: number } | null }>(`/api/v1/checkin?date=${localISO()}`)
+  const r = useApi<{ ready: boolean; due: boolean; estimate: { tdee: number }; missing: { completeDays: number; weighIns: number; waitDays?: number } | null }>(`/api/v1/checkin?date=${localISO()}`)
   if (!r.data) return null
   return (
     <Link href="/checkin" className="lrow tap">
         <span className="lrow-i" style={{ '--tint': 'var(--orange)' } as React.CSSProperties}><Icon name="flame" /></span>
         <span className="lrow-m">
           <span className="lrow-t">{r.data.due ? t('checkin.ready') : t('checkin.expenditure')}</span>
-          <span className="lrow-s">{r.data.ready ? t('checkin.statsSub') : t('checkin.missing', { days: r.data.missing?.completeDays ?? 0, weighIns: r.data.missing?.weighIns ?? 0 })}</span>
+          <span className="lrow-s">{r.data.ready ? t('checkin.statsSub') : missingText(r.data.missing, t)}</span>
         </span>
         {r.data.ready && <span className="lrow-v num">{fmt.energyNum(r.data.estimate.tdee)} <small className="dim">{fmt.energyUnit}</small></span>}
         <span className="lrow-c"><Icon name="chevronRight" /></span>

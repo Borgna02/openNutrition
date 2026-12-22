@@ -21,6 +21,7 @@
     "db:seed": "tsx scripts/seed.ts",
     "demo": "tsx scripts/demo.ts",
     "invite": "tsx scripts/invite.ts",
+    "build:invite": "esbuild scripts/invite.ts --bundle --platform=node --format=esm --target=node22 --external:postgres --external:@electric-sql/pglite --outfile=.next/invite.mjs --log-level=warning",
     "import:usda": "tsx scripts/import/usda.ts",
     "import:off": "tsx scripts/import/off.ts",
     "import:swiss": "tsx scripts/import/swiss.ts",

@@ -2,6 +2,7 @@
 // The weekly check-in: what you really burn, why the number is what it is, and new targets to
 // accept, edit or skip. Nothing changes until you say so.
 import { useState } from 'react'
+import { missingText } from '@/lib/client/checkin'
 import { useApp } from '@/components/AppProvider'
 import Icon from '@/components/Icon'
 import { LineChart } from '@/components/LineChart'
@@ -38,7 +39,7 @@ export interface CheckInState {
   pace: { kgPerWeek: number; reached: boolean; pctPerWeek?: number; taper?: number; fullKgPerWeek?: number }
   current: Macro
   proposal: (Macro & { raw: number; steady: boolean; energy: number; protein: number; carbohydrate: number; fat: number }) | null
-  missing: { completeDays: number; weighIns: number } | null
+  missing: { completeDays: number; weighIns: number; waitDays?: number } | null
   last: CheckInRow | null
   history: CheckInRow[]
 }
@@ -102,7 +103,7 @@ export default function CheckInPage() {
       {s && !s.ready && (
         <section className="card">
           <Empty icon="scale" title={t('checkin.notYet')}>
-            {t('checkin.missing', { days: s.missing?.completeDays ?? 0, weighIns: s.missing?.weighIns ?? 0 })}
+            {missingText(s.missing, t)}
           </Empty>
           <p className="small muted mt-2">{t('checkin.how')}</p>
         </section>

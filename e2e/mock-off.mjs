@@ -15,9 +15,14 @@ createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'application/json' })
     return res.end(products[m[1]])
   }
-  if (req.url?.startsWith('/cgi/search.pl')) {
+  // the search service: its own field names, brands and categories as tag lists
+  if (req.url?.startsWith('/search?')) {
     res.writeHead(200, { 'content-type': 'application/json' })
-    return res.end(JSON.stringify({ products: Object.values(products).map((b) => JSON.parse(b).product) }))
+    const hits = Object.values(products).map((b) => {
+      const { brands, categories_tags, allergens_tags, ...p } = JSON.parse(b).product
+      return { ...p, brands: String(brands ?? '').split(',').filter(Boolean).map((x) => 'xx:' + x.trim().toLowerCase().replace(/\s+/g, '-')), categories: categories_tags, allergens: allergens_tags }
+    })
+    return res.end(JSON.stringify({ hits, page: 1, count: hits.length }))
   }
   if (req.url === '/health') return res.end('ok')
   res.writeHead(404, { 'content-type': 'application/json' })

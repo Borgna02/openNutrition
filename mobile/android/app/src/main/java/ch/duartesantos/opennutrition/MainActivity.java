@@ -43,6 +43,7 @@ public class MainActivity extends BridgeActivity {
         // Back (the button or the gesture) goes back in the web view's history, and leaves the app
         // where there is nothing to go back to. The offline screen sits on top of the page that
         // failed, so going back from it would only fail again: it leaves the app as well.
+        // A sheet on top of the page closes first (window.__onBack, src/components/ui.tsx).
         getOnBackPressedDispatcher().addCallback(
             this,
             new OnBackPressedCallback(true) {
@@ -51,8 +52,26 @@ public class MainActivity extends BridgeActivity {
                     WebView webView = bridge.getWebView();
                     String url = webView.getUrl();
                     boolean offline = url != null && url.startsWith(bridge.getLocalUrl() + "/offline.html");
-                    if (!offline && webView.canGoBack()) webView.goBack();
-                    else moveTaskToBack(true);
+                    if (offline) {
+                        moveTaskToBack(true);
+                        return;
+                    }
+                    // an open sheet closes first; a page that does not answer (still loading, an older
+                    // server) must not swallow the button, so back goes on without it after a moment
+                    final boolean[] done = { false };
+                    final Runnable leave = () -> {
+                        if (done[0]) return;
+                        done[0] = true;
+                        if (webView.canGoBack()) webView.goBack();
+                        else moveTaskToBack(true);
+                    };
+                    webView.postDelayed(leave, 400);
+                    webView.evaluateJavascript("!!(window.__onBack&&window.__onBack())", closed -> {
+                        if (done[0]) return;
+                        webView.removeCallbacks(leave);
+                        if ("true".equals(closed)) done[0] = true;
+                        else leave.run();
+                    });
                 }
             }
         );

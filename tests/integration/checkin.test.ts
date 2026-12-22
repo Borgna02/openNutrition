@@ -28,6 +28,18 @@ describe('weekly check-in', () => {
     expect(r.json).toMatchObject({ ready: false, due: false, proposal: null, missing: { completeDays: 7, weighIns: 3 } })
   })
 
+  it('never asks for 0 more days and says "not enough" without a reason (#110)', async () => {
+    const bo = await signUp('bo')
+    // 12 full days and a weigh-in every other day: everything asked for is there, the estimate is not
+    for (let n = 12; n >= 1; n--) {
+      await call(add, 'POST', '/x', { cookie: bo.cookie, body: { date: day(n), mealSlot: 'lunch', custom: { name: 'Food', nutrients: { energy: 2000 } }, amount: 1, unit: 'serving', sourceKind: 'custom' } })
+      if (n % 2 === 0) await call(weigh, 'POST', '/x', { cookie: bo.cookie, body: { date: day(n), weightKg: 80 } })
+    }
+    const r = await call(state, 'GET', `/x?date=${TODAY}`, { cookie: bo.cookie })
+    expect(r.json).toMatchObject({ ready: false, missing: { completeDays: 0, weighIns: 0 } })
+    expect(r.json.missing.waitDays).toBeGreaterThan(0)
+  })
+
   it('finds a higher burn than the guess when eating 2000 kcal still loses 0.7 kg a week, and proposes more food', async () => {
     // 6 weeks: 2000 kcal a day, weight down 0.1 kg a day => burn ~2770 kcal
     for (let n = 42; n >= 1; n--) {

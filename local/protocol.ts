@@ -15,5 +15,12 @@ export interface LocalResponse {
   body: ArrayBuffer | null
 }
 
-export type FromWorker = { type: 'response'; res: LocalResponse } | { type: 'boot'; step: string } | { type: 'boot-error'; message: string }
-export type ToWorker = { type: 'request'; req: LocalRequest } | { type: 'abort'; id: number }
+/** A web address the worker cannot read itself (no CORS for the iPhone app): the page asks through the app. */
+export interface NativeGet {
+  id: number
+  url: string
+  headers: Record<string, string>
+}
+
+export type FromWorker = { type: 'native-get'; get: NativeGet } | { type: 'response'; res: LocalResponse } | { type: 'boot'; step: string } | { type: 'boot-error'; message: string }
+export type ToWorker = { type: 'native-got'; id: number; status: number; body: string } | { type: 'request'; req: LocalRequest } | { type: 'abort'; id: number }

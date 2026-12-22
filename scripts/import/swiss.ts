@@ -8,7 +8,7 @@
 // ("Markenprodukte").
 import path from 'node:path'
 import readXlsxFile from 'read-excel-file/node'
-import { mapSwissHeader, normalizeSwissRow } from '../../src/modules/sources/swiss'
+import { mapSwissHeader, normalizeSwissRow, swissEdition } from '../../src/modules/sources/swiss'
 import { args, FoodBatcher, finishRun, openDb, startRun } from './lib'
 
 const { positional } = args()
@@ -18,6 +18,13 @@ if (!file) {
   process.exit(1)
 }
 const sheets = await readXlsxFile(file)
+// checked before anything is written: the other editions and the older workbook have other sheets,
+// and used to end in "done" with nothing imported (#114)
+const problem = swissEdition(sheets.map((s) => ({ sheet: s.sheet, rows: s.data as (string | number | null)[][] })))
+if (problem) {
+  console.error(problem)
+  process.exit(1)
+}
 const { db, close } = await openDb()
 let version: string | null = null
 const runId = await startRun(db, 'swiss', path.basename(file), null)
@@ -36,6 +43,7 @@ try {
     }
   }
   await batch.flush()
+  if (batch.stats.written === 0) throw new Error('No foods found in that workbook, nothing was imported')
   await finishRun(db, runId, batch.stats)
   console.log(`\nSwiss Food Composition Database import done: ${JSON.stringify(batch.stats)}`)
 } catch (e) {
