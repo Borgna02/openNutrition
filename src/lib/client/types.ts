@@ -42,7 +42,8 @@ export interface User {
     weeklySummary?: boolean
     gettingStartedDone?: boolean
     logReminder?: { enabled: boolean; time: string }
-    fasting?: { enabled: boolean; goalHours: number; startedAt: string | null; past: { start: string; end: string }[] }
+    /** the fasts themselves come from /api/v1/fasts; goalHours null = no goal */
+    fasting?: { enabled: boolean; goalHours: number | null; auto?: boolean }
     dayTargets?: { enabled: boolean; source: 'weekdays' | 'opengym' | 'custom'; weekdays: number[]; extraKcal: number; perDay?: number[] }
     daySwaps?: Record<string, 'train' | 'rest'>
     checkIn?: { kgPerWeek?: number; pctPerWeek?: number; paused?: boolean; taper?: boolean }

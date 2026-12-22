@@ -22,7 +22,8 @@ const page = (id: string, title: MessageKey, keys: (MessageKey | [MessageKey, Pa
 export const SETTINGS_INDEX: SettingsEntry[] = [
   ...page('targets', 'settings.targets', ['settings.recalc', 'how.title', 'dayT.title', 'split.title', 'perKg.enable', 'settings.targetsHistory']),
   ...page('rings', 'rings.title', ['rings.add', 'rings.colour', 'rings.goal']),
-  ...page('drinks', 'drinks.title', ['drinks.goal', 'drinks.reminders', 'fast.title']),
+  ...page('drinks', 'drinks.title', ['drinks.goal', 'drinks.reminders']),
+  ...page('fasting', 'fast.title', ['fast.setting', 'fast.goal', 'fast.auto']),
   ...page('meals', 'settings.meals', ['settings.addMeal']),
   { href: '/settings/plan', key: 'mplan.title', page: 'settings.meals' },
   { href: '/supplements', key: 'tab.supplements' },

@@ -57,6 +57,9 @@ bound. No food names, photos or supplement details are exposed.
   `startedAt` is the running fast (`null` when none runs), `last` the most recent finished one (or `null`).
   `window` is only sent while no fast runs and the goal is under 24 hours: the end of the last fast plus
   `24 - goalHours` hours.
+  `goalHours` is the running fast's own goal, else the usual one (1 to 168). It is `null` for a fast without a
+  goal, and there is no `window` then; openGym shows nothing for a goal outside 8 to 72 hours. With automatic
+  fasts on, `startedAt` and `last` include those (read from the diary, lib/fasting.ts).
 
 ## Linking openGym with a code
 

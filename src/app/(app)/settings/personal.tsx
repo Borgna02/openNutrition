@@ -162,7 +162,7 @@ export function TodaySettingsPage() {
   const [conf, setConf] = useState(user.settings.today ?? null)
   const order = todayOrder(conf)
   const hidden = todayHidden(conf)
-  // the fasting card only exists while the timer is on (Settings, Drinks): no row for a card that cannot show
+  // the fasting card only exists while the timer is on (Settings, Fasting): no row for a card that cannot show
   const listed = order.filter((id) => id !== 'fasting' || !!user.settings.fasting?.enabled)
   const name = (id: TodayId) => t(`today.custom.card.${id}` as MessageKey)
 

@@ -7,12 +7,13 @@ import { and, eq, inArray, ne, sql } from 'drizzle-orm'
 import webpush from 'web-push'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { appConfig, bodyWeights, diaryEntries, idempotencyKeys, pushSubscriptions, users, type UserSettings } from '@/db/schema'
+import { appConfig, bodyWeights, diaryEntries, fasts, idempotencyKeys, pushSubscriptions, users, type UserSettings } from '@/db/schema'
 import { translator } from '@/i18n/all'
 import { HttpError } from '@/server/http'
 import type { User } from '@/server/session'
 import { targetHistory, targetsOn } from '../account/service'
 import { DRINKS_SLOT, waterMl } from '../diary/service'
+import { runningFast } from '../fasting/service'
 import { listStack } from '../supplements/service'
 import { intlLocale } from '@/i18n/locales'
 
@@ -323,17 +324,25 @@ export async function weeklyTick(db: Db, now = new Date()): Promise<number> {
 
 /** A push when a running fast reaches its goal, once per fast. */
 export async function fastingTick(db: Db, now = new Date()): Promise<number> {
-  const rows = await db.select({ id: users.id, locale: users.locale, settings: users.settings }).from(users).where(sql`(${users.settings} -> 'fasting' ->> 'enabled')::boolean is true and ${users.settings} -> 'fasting' ->> 'startedAt' is not null`)
+  // someone with a fast running, or with the automatic ones on (those are read from the diary)
+  const rows = await db
+    .select({ id: users.id, locale: users.locale, settings: users.settings })
+    .from(users)
+    .where(sql`(${users.settings} -> 'fasting' ->> 'enabled')::boolean is true and ((${users.settings} -> 'fasting' ->> 'auto')::boolean is true or exists (select 1 from ${fasts} where ${fasts.userId} = ${users.id} and ${fasts.endedAt} is null))`)
   let sent = 0
   for (const u of rows) {
-    const f = u.settings.fasting
-    if (!f?.startedAt) continue
+    const f = await runningFast(db, u, { now })
+    if (!f || f.goalHours === null) continue
     const hours = (now.getTime() - Date.parse(f.startedAt)) / 3_600_000
     if (hours < f.goalHours || hours > f.goalHours + 6) continue
-    const [claimed] = await db.insert(idempotencyKeys).values({ userId: u.id, key: `push:fast:${f.startedAt}`, status: 200, response: null }).onConflictDoNothing().returning({ key: idempotencyKeys.key })
+    // told already by the version before the fasts table, which knew a fast by its start
+    const [told] = await db.select({ key: idempotencyKeys.key }).from(idempotencyKeys).where(and(eq(idempotencyKeys.userId, u.id), eq(idempotencyKeys.key, `push:fast:${f.startedAt}`))).limit(1)
+    if (told) continue
+    // by fast and goal: correcting the start tells nobody twice, a longer goal gets its own push
+    const [claimed] = await db.insert(idempotencyKeys).values({ userId: u.id, key: `push:fast:${f.id}:${f.goalHours}`, status: 200, response: null }).onConflictDoNothing().returning({ key: idempotencyKeys.key })
     if (!claimed) continue
     const t = translator(u.locale)
-    if (await sendTo(db, u.id, { title: t('push.fast.title'), body: t('push.fast.body', { h: f.goalHours }), tag: 'fast', url: '/' }, { now })) sent++
+    if (await sendTo(db, u.id, { title: t('push.fast.title'), body: t('push.fast.body', { h: f.goalHours }), tag: 'fast', url: '/fasting' }, { now })) sent++
   }
   return sent
 }

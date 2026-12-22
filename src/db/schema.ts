@@ -60,8 +60,10 @@ export interface UserSettings {
   /**
    * Intermittent fasting: switched on, and the usual goal. `startedAt` and `past` are from before 0.3.4;
    * the fasts live in the `fasts` table now (migration 0022 copied them) and nothing writes these two.
+   * `goalHours` null = no goal. `auto`: gaps between logged foods count as fasts (lib/fasting.ts);
+   * `autoSkip` holds the starts (ms) of those the person removed.
    */
-  fasting?: { enabled: boolean; goalHours: number; startedAt: string | null; past: { start: string; end: string }[] }
+  fasting?: { enabled: boolean; goalHours: number | null; auto?: boolean; autoSkip?: number[]; startedAt?: string | null; past?: { start: string; end: string }[] }
   /** an evening push at `time` when nothing was logged that day */
   logReminder?: { enabled: boolean; time: string }
   /** the getting-started card was finished or closed */

@@ -39,6 +39,8 @@ function previewFor(method: string, path: string, body: unknown, hint: Opts['hin
   if (method === 'PATCH' && /\/diary\/entries\//.test(path)) return { kind: 'patch', id: id(/entries\/([^/]+)/), amount: b.amount as number, unit: b.unit as string, mealSlot: b.mealSlot as string }
   if (path.endsWith('/duplicate')) return { kind: 'duplicate', id: id(/entries\/([^/]+)\/duplicate/) }
   if (method === 'POST' && path === '/api/v1/intakes') return { kind: 'intake', date: b.date as string, supplementId: b.supplementId as string, time: b.scheduledTime as string | undefined }
+  if (method === 'POST' && path === '/api/v1/fasts') return { kind: 'fast-start', startedAt: (b.startedAt as string) ?? new Date().toISOString(), endedAt: (b.endedAt as string) ?? null, goalHours: (b.goalHours as number) ?? null }
+  if (method === 'POST' && path.startsWith('/api/v1/fasts/end')) return { kind: 'fast-end', endedAt: (b.endedAt as string) ?? new Date().toISOString() }
   return undefined
 }
 
@@ -155,6 +157,8 @@ if (typeof window !== 'undefined')
 
 /** Refetch every mounted path that starts with one of the prefixes; drop the others from the cache. */
 export function invalidate(...prefixes: string[]) {
+  // food logged, moved or deleted: the fasting card reads the last meal from the diary
+  if (prefixes.some((p) => p.startsWith('/api/v1/diary'))) prefixes = [...prefixes, '/api/v1/fasts']
   // a first answer still on its way counts too: it was asked before the change and would show the old state
   for (const key of new Set([...entries.keys(), ...inflight.keys()])) {
     if (!prefixes.some((p) => key.startsWith(p))) continue

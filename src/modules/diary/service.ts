@@ -160,7 +160,8 @@ export async function nextPosition(db: Db, userId: string, date: string, slot: s
   return (r?.m ?? -1) + 1
 }
 
-export async function addEntry(db: Db, user: User, input: AddEntryInput): Promise<DiaryEntry> {
+/** `at`: when it was logged on the phone, for an entry the offline outbox sends later. */
+export async function addEntry(db: Db, user: User, input: AddEntryInput, at = new Date()): Promise<DiaryEntry> {
   assertSlot(user, input.mealSlot)
   const snapshot = await resolveSnapshot(db, user, input)
   const computed = computeEntry(snapshot, input.amount, input.unit)
@@ -183,6 +184,7 @@ export async function addEntry(db: Db, user: User, input: AddEntryInput): Promis
       estimated: input.estimated || input.sourceKind === 'ai_photo',
       aiAnalysisId: input.aiAnalysisId ?? null,
       note: input.note ?? null,
+      createdAt: at,
     })
     .returning()
   return row
@@ -232,17 +234,17 @@ export async function deleteEntry(db: Db, userId: string, id: string) {
   await db.delete(diaryEntries).where(and(eq(diaryEntries.id, id), eq(diaryEntries.userId, userId)))
 }
 
-function cloneValues(e: DiaryEntry, date: string, slot: string, position: number, kind: EntrySourceKind) {
+function cloneValues(e: DiaryEntry, date: string, slot: string, position: number, kind: EntrySourceKind, createdAt: Date) {
   const { id: _i, createdAt: _c, updatedAt: _u, ...rest } = e
-  return { ...rest, date, mealSlot: slot, position, sourceKind: kind }
+  return { ...rest, date, mealSlot: slot, position, sourceKind: kind, createdAt }
 }
 
-export async function duplicateEntry(db: Db, user: User, id: string, target: { date?: string; mealSlot?: string }) {
+export async function duplicateEntry(db: Db, user: User, id: string, target: { date?: string; mealSlot?: string }, at = new Date()) {
   const e = await ownEntry(db, user.id, id)
   const date = target.date ?? e.date
   const slot = target.mealSlot ?? e.mealSlot
   assertSlot(user, slot)
-  const [row] = await db.insert(diaryEntries).values(cloneValues(e, date, slot, await nextPosition(db, user.id, date, slot), 'copy')).returning()
+  const [row] = await db.insert(diaryEntries).values(cloneValues(e, date, slot, await nextPosition(db, user.id, date, slot), 'copy', at)).returning()
   return row
 }
 
@@ -255,7 +257,7 @@ export const copySchema = z.object({
 })
 
 /** Copy a meal or repeat a whole day. Copies keep the original snapshots. */
-export async function copyEntries(db: Db, user: User, input: z.infer<typeof copySchema>): Promise<DiaryEntry[]> {
+export async function copyEntries(db: Db, user: User, input: z.infer<typeof copySchema>, at = new Date()): Promise<DiaryEntry[]> {
   const where = [eq(diaryEntries.userId, user.id), eq(diaryEntries.date, input.fromDate)]
   if (input.fromMeal) where.push(eq(diaryEntries.mealSlot, input.fromMeal))
   const src = await db.select().from(diaryEntries).where(and(...where)).orderBy(asc(diaryEntries.mealSlot), asc(diaryEntries.position))
@@ -264,7 +266,7 @@ export async function copyEntries(db: Db, user: User, input: z.infer<typeof copy
   for (const e of src) {
     const slot = input.toMeal ?? e.mealSlot
     if (slot !== DRINKS_SLOT && !user.settings.mealSlots.some((s) => s.id === slot)) continue
-    const [row] = await db.insert(diaryEntries).values(cloneValues(e, input.toDate, slot, await nextPosition(db, user.id, input.toDate, slot), 'copy')).returning()
+    const [row] = await db.insert(diaryEntries).values(cloneValues(e, input.toDate, slot, await nextPosition(db, user.id, input.toDate, slot), 'copy', at)).returning()
     out.push(row)
   }
   return out
