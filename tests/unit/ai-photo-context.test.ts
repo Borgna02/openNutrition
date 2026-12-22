@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { labelScore } from '@/modules/ai/labelMatch'
-import { messageText, visionProvider, type AiConfig } from '@/modules/ai/providers'
+import { answerOf, visionProvider, type AiConfig } from '@/modules/ai/providers'
 import { scaleGrams } from '@/modules/ai/scale'
 import { photoPrompt, promptFor } from '@/modules/ai/schema'
 
@@ -65,9 +65,9 @@ describe('judging a food by its name in the person’s language', () => {
 describe('an OpenAI-compatible answer in parts', () => {
   afterEach(() => vi.unstubAllGlobals())
   it('reads only the text parts', async () => {
-    expect(messageText('plain')).toBe('plain')
-    expect(messageText([{ type: 'thinking', thinking: [{ type: 'text', text: 'hmm' }] }, { type: 'text', text: '{"a":' }, { type: 'text', text: '1}' }])).toBe('{"a":1}')
-    expect(messageText(null)).toBe('')
+    expect(answerOf({ choices: [{ message: { content: 'plain' } }] })).toBe('plain')
+    expect(answerOf({ choices: [{ message: { content: [{ type: 'thinking', thinking: [{ type: 'text', text: 'hmm' }] }, { type: 'text', text: '{"a":' }, { type: 'text', text: '1}' }] } }] })).toBe('{"a":1}')
+    expect(answerOf({ choices: [{ message: { content: null } }] })).toBe('')
     const p = visionProvider({ provider: 'openai-compatible', baseUrl: 'http://x/v1', model: 'm', apiKey: '' } as AiConfig)!
     const reply = (content: unknown) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content } }] }))))
     // photo, label and describe all read their answer here

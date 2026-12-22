@@ -10,6 +10,7 @@
 //  - mock:              deterministic answer for tests and demos; never use in production
 
 import Anthropic from '@anthropic-ai/sdk'
+import { z } from 'zod'
 import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema'
 import { config } from '@/server/config'
 import { analysisJsonSchema, promptFor } from './schema'
@@ -74,14 +75,19 @@ async function post(url: string, body: unknown, signal: AbortSignal, headers: Re
   return (await send(url, body, signal, headers)).json() as Promise<Record<string, unknown>>
 }
 
-/**
- * The text of a chat answer. Usually a string; some servers send a list of parts instead (Mistral's
- * reasoning models: what they thought, then the answer). Only the text parts are the answer.
- */
-export function messageText(content: unknown): string {
-  if (typeof content === 'string') return content
-  if (!Array.isArray(content)) return ''
-  return content.map((p: { type?: unknown; text?: unknown } | null) => (p?.type === 'text' && typeof p.text === 'string' ? p.text : '')).join('')
+const chatAnswer = z.object({
+  choices: z.array(z.object({ message: z.object({ content: z.union([z.string(), z.array(z.looseObject({ type: z.string(), text: z.string().optional() }))]) }) })).min(1),
+})
+
+/** What the model wrote in a /chat/completions reply, or '' when it wrote nothing. Reasoning blocks are not the answer. */
+export function answerOf(reply: unknown): string {
+  const parsed = chatAnswer.safeParse(reply)
+  if (!parsed.success) return ''
+  const { content } = parsed.data.choices[0].message
+  if (typeof content === 'string') return content.trim()
+  let out = ''
+  for (const block of content) if (block.type === 'text') out += block.text ?? ''
+  return out.trim()
 }
 
 /** Where photos go. From the environment, or set by the admin in the app (which then wins). */
@@ -221,8 +227,8 @@ function openaiCompatible(c: AiConfig): VisionProvider {
         signal,
         headers,
       )
-      const text = messageText((r.choices as { message?: { content?: unknown } }[] | undefined)?.[0]?.message?.content)
-      if (!text.trim()) throw new AiProviderError('bad_response', 'The provider returned no message')
+      const text = answerOf(r)
+      if (!text) throw new AiProviderError('bad_response', 'The provider returned no message')
       return text
     },
     async ping(signal) {
