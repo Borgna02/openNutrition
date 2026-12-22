@@ -38,7 +38,8 @@ const updatedAt = () => ts('updated_at').notNull().defaultNow()
 // ------------------------------------------------------------------ accounts --
 
 export interface UserSettings {
-  mealSlots: { id: string; name: string }[]
+  /** the order is the order of the day; `icon`: one of lib/mealIcons.ts, absent = by the meal's name (#119) */
+  mealSlots: { id: string; name: string; icon?: string }[]
   /** How long meal photos sent for AI analysis are kept: 0 = deleted right after analysis. */
   photoRetentionDays: number
   /** The user has read which provider receives their meal photos. */
@@ -56,7 +57,10 @@ export interface UserSettings {
   dayTargets?: import('@/lib/dayTargets').DayTargetsConf
   /** single days swapped by hand to training or rest, over the schedule (#91) */
   daySwaps?: import('@/lib/dayTargets').DaySwaps
-  /** intermittent fasting: the goal, the running fast and the last few */
+  /**
+   * Intermittent fasting: switched on, and the usual goal. `startedAt` and `past` are from before 0.3.4;
+   * the fasts live in the `fasts` table now (migration 0022 copied them) and nothing writes these two.
+   */
   fasting?: { enabled: boolean; goalHours: number; startedAt: string | null; past: { start: string; end: string }[] }
   /** an evening push at `time` when nothing was logged that day */
   logReminder?: { enabled: boolean; time: string }
@@ -116,6 +120,10 @@ export interface UserSettings {
   }
   /** the hour (0 to 6) at which a new day starts: what is logged before it counts for the day before */
   dayStartHour?: number
+  /** first day of the week: 0 = Sunday, 1 = Monday, 6 = Saturday; absent = Monday (#139) */
+  weekStart?: 0 | 1 | 6
+  /** own daily goals for any nutrient, at least and at most, in the nutrient's own unit (#101) */
+  nutrientGoals?: Partial<Record<string, { min?: number; max?: number }>>
 }
 
 export const users = pgTable('users', {
@@ -415,6 +423,8 @@ export const recipes = pgTable(
     servings: real('servings').notNull().default(1),
     cookedWeightG: real('cooked_weight_g'),
     notes: text('notes'),
+    /** the person's own tags, shared with saved meals (#130) */
+    tags: jsonb('tags').$type<string[]>().notNull().default([]),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -501,9 +511,29 @@ export const savedMeals = pgTable(
     userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     items: jsonb('items').$type<SavedMealItem[]>().notNull(),
+    tags: jsonb('tags').$type<string[]>().notNull().default([]),
     createdAt: createdAt(),
   },
   (t) => [index('saved_meals_user_idx').on(t.userId)],
+)
+
+// ------------------------------------------------------------------- fasting --
+
+/** One fast. The running one has no end; there is at most one of those per person. */
+export const fasts = pgTable(
+  'fasts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    startedAt: ts('started_at').notNull(),
+    endedAt: ts('ended_at'),
+    /** the goal when it was started, in hours; null = open end */
+    goalHours: real('goal_hours'),
+    note: text('note'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('fasts_user_idx').on(t.userId, t.startedAt), uniqueIndex('fasts_running_uq').on(t.userId).where(sql`${t.endedAt} is null`)],
 )
 
 // --------------------------------------------------------------- supplements --

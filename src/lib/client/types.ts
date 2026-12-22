@@ -12,7 +12,11 @@ export interface User {
   energyUnit: 'kcal' | 'kj'
   theme: 'system' | 'dark' | 'light'
   settings: {
-    mealSlots: { id: string; name: string }[]
+    mealSlots: { id: string; name: string; icon?: string }[]
+    /** 0 = Sunday, 1 = Monday, 6 = Saturday; absent = Monday */
+    weekStart?: 0 | 1 | 6
+    /** own goals per nutrient, at least and at most */
+    nutrientGoals?: Partial<Record<string, { min?: number; max?: number }>>
     photoRetentionDays: number
     aiPhotoConsent: boolean
     showMicronutrients: string[]
