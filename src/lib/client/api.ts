@@ -4,6 +4,7 @@ import { uuid } from '@/lib/client/uuid'
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { apiFetch } from './transport'
 import type { NutrientMap } from '@/lib/nutrients/registry'
+import { serverReachable } from './local'
 import { enqueue, entryPreview, outboxReady, overlay, PENDING, pendingOps, queueable, subscribeOutbox, type Preview } from './outbox'
 
 export class ApiError extends Error {
@@ -62,7 +63,7 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
  */
 async function queued(method: string, path: string, opts: Opts) {
   const op = { id: uuid(), method, path, body: opts.body, at: Date.now(), preview: previewFor(method, path, opts.body, opts.hint), label: opts.hint?.name ?? ((opts.body as { custom?: { name?: string }; snapshot?: { name?: string } } | undefined)?.custom?.name ?? (opts.body as { snapshot?: { name?: string } } | undefined)?.snapshot?.name) }
-  if (path.includes(PENDING) || path.includes(encodeURIComponent(PENDING)) || navigator.onLine === false || pendingOps().length) return enqueue(op)
+  if (path.includes(PENDING) || path.includes(encodeURIComponent(PENDING)) || !serverReachable() || pendingOps().length) return enqueue(op)
   try {
     return await send(path, { ...opts, method, key: op.id, timeout: 15000 })
   } catch (e) {
@@ -229,5 +230,5 @@ function subscribeOnline(cb: () => void) {
 }
 
 export function useOnline(): boolean {
-  return useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true)
+  return useSyncExternalStore(subscribeOnline, serverReachable, () => true)
 }

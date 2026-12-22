@@ -3,6 +3,7 @@
 // the write is stored here (per user, in localStorage), shown at once in the day it belongs to
 // (marked as pending), and sent when the connection is back. Every write carries an
 // Idempotency-Key from its first attempt, so a retry never logs anything twice.
+import { serverReachable } from './local'
 import { apiFetch } from './transport'
 import { localISO } from './format'
 import { QUEUED_HEADER } from './queuedHeader'
@@ -360,7 +361,7 @@ export async function flush(force = false): Promise<void> {
   load()
   if (!ops.length) return
   if (!force && Date.now() < retryAt) return
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+  if (!serverReachable()) return
   const locks = typeof navigator !== 'undefined' ? (navigator as Navigator & { locks?: LockManager }).locks : undefined
   if (locks) await locks.request(`on-outbox:${user}`, { ifAvailable: true }, (lock) => (lock ? send() : undefined))
   else await send()

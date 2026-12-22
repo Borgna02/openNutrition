@@ -1,5 +1,6 @@
 'use client'
 
+import { serverReachable } from '@/lib/client/local'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { useApp } from '@/components/AppProvider'
@@ -12,7 +13,7 @@ export default function ScreenError({ error, reset }: { error: Error; reset: () 
   const [offline, setOffline] = useState(false)
   useEffect(() => {
     console.error(error)
-    const sync = () => setOffline(!navigator.onLine)
+    const sync = () => setOffline(!serverReachable())
     sync()
     window.addEventListener('online', sync)
     window.addEventListener('offline', sync)
