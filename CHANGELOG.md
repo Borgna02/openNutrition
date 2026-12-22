@@ -15,7 +15,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Meal photos: add a note about what the photo cannot show, type the weighed total, or say what is wrong and let the AI look again. A food without a match can use the AI's own estimate, marked as one, and "Only my own foods" keeps the AI to foods you added. (#69, thanks @heller-adrian, @2104k0 and @jeroenwjb)
 - The week can start on Sunday or Saturday: Settings, General. (#139, thanks @Drawmonster)
 - Put your meals in your own order and give each one an icon: Settings, Meals. (#119, thanks @victorjagu)
-- A product from Open Food Facts can be updated by hand: open it, More, "Get the latest from Open Food Facts".
+- A product from Open Food Facts can be updated by hand: open it, Estimate & source, "Get the latest from Open Food Facts".
 - The "usually with" suggestions on Today can be switched off. (#143 by @Borgna02, thanks!)
 - A drink's strength from Open Food Facts counts as grams of alcohol. (#146 by @Borgna02, thanks!)
 
