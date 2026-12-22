@@ -13,7 +13,7 @@ import { config } from '@/server/config'
 import { HttpError, notFound } from '@/server/http'
 import type { User } from '@/server/session'
 import { localName } from '@/i18n/locales'
-import { addEntry, entryDto } from '../diary/service'
+import { addEntry, deleteEntry, entryDto } from '../diary/service'
 import { foodDto, getFood, searchFoods, type Food } from '../foods/service'
 import { estimateFoods, type FoodEstimate } from './describe'
 import { processMealPhoto } from './image'
@@ -52,6 +52,8 @@ export const analyzeOptionsSchema = z.object({
   previous: z.uuid().optional(),
   /** foods the person changed or added by hand: they stay, and are not looked for again */
   kept: z.array(keptSchema).max(40).default([]),
+  /** only the person's own foods; left out, the setting decides */
+  ownOnly: z.boolean().optional(),
   /** names of foods the person took out */
   removed: z.array(z.string().trim().min(1).max(300)).max(40).default([]),
 })
@@ -63,7 +65,9 @@ export interface StoredResult {
   weight?: number | null
   /** the analysis this one corrects */
   refines?: string | null
-  kept?: (z.infer<typeof keptSchema> & { match?: ReturnType<typeof matchDto> | null })[]
+  kept?: (z.infer<typeof keptSchema> & { match: ReturnType<typeof matchDto> | null })[]
+  removed?: string[]
+  ownOnly?: boolean
   /** the amounts were scaled to `weight` */
   scaled?: boolean
   isFood?: boolean
@@ -292,7 +296,7 @@ function dedupe(foods: AiCandidate[]): AiCandidate[] {
 export async function analyzeMealPhoto(db: Db, user: User, file: Buffer, opts: { wait?: number; onLate?: (a: Analysis) => void; input?: AnalyzeOptions } = {}) {
   const input = analyzeOptionsSchema.parse(opts.input ?? {})
   if (!input.previous) return startAnalysis(db, user, file, input, opts)
-  const key = JSON.stringify([user.id, input.previous, input.note])
+  const key = JSON.stringify([user.id, input])
   const running = looking.get(key)
   if (running) return running
   const p = startAnalysis(db, user, file, input, { ...opts, onEnd: () => looking.delete(key) })
@@ -314,11 +318,13 @@ async function startAnalysis(db: Db, user: User, file: Buffer, input: z.infer<ty
   const earlier = before?.result as StoredResult | undefined
   // every correction so far counts, the newest last; a long history drops its oldest part
   const note = [earlier?.note, input.note].filter(Boolean).join('\n').slice(-1500) || null
-  const says = (name: string) => !!input.note && input.note.toLowerCase().includes(name.toLowerCase())
-  // a food that was taken out stays out, unless the person now writes about it
-  const done = [...input.kept.map((k) => k.name), ...input.removed.filter((r) => !says(r))]
-  const asked: StoredResult = { note, weight: input.weight ?? null, refines: input.previous ?? null, kept: input.kept }
-  const prompt = photoPrompt(user.locale, { note, settled: done, previous: earlier?.candidates?.filter((c) => !done.some((s) => sameName(s, c.name))) })
+  const ownOnly = input.ownOnly ?? !!user.settings.aiOwnFoodsOnly
+  const fixed = [...input.kept.map((k) => k.name), ...input.removed]
+  const isFixed = (c: { name: string }) => fixed.some((s) => sameName(s, c.name))
+  // kept with the analysis, so a page opened later (a slow model) can put the whole list together
+  const kept = await Promise.all(input.kept.map(async (k) => ({ ...k, match: k.foodId ? await getFood(db, user.id, k.foodId).then((f) => matchDto(foodDto(f)), () => null) : null })))
+  const asked: StoredResult = { note, weight: input.weight ?? null, refines: input.previous ?? null, kept, removed: input.removed, ownOnly }
+  const prompt = photoPrompt(user.locale, { note, settled: fixed, previous: earlier?.candidates?.filter((c) => !isFixed(c)) })
 
   const jpeg = await processMealPhoto(file, config().MAX_UPLOAD_MB * 1048576)
   const id = crypto.randomUUID()
@@ -351,17 +357,16 @@ async function startAnalysis(db: Db, user: User, file: Buffer, input: z.infer<ty
     }
     const candidates: CandidateWithMatches[] = []
     try {
-      const found = dedupe(parsed.foods).filter((c) => !done.some((s) => sameName(s, c.name)))
+      const found = dedupe(parsed.foods).filter((c) => !isFixed(c))
       if (input.weight) {
         // foods the person already weighed or corrected keep their amount: the rest shares what is left
         const left = input.weight - input.kept.reduce((a, k) => a + (k.grams ?? 0), 0)
-        const grams = scaleGrams(input.kept.some((k) => k.grams === null) && found.length === 1 ? [found[0].estimatedGrams, null] : found.map((c) => c.estimatedGrams), left)
+        const grams = scaleGrams(found.map((c) => c.estimatedGrams), left)
         if (grams) {
           found.forEach((c, i) => (c.estimatedGrams = grams[i]))
           asked.scaled = true
         }
       }
-      const ownOnly = !!user.settings.aiOwnFoodsOnly
       for (const c of found) candidates.push({ ...c, matches: (await matchCandidate(db, user.id, c, { locale: user.locale, ownOnly })).map((f) => matchDto(foodDto(f))) })
       const missing = candidates.filter((c) => !c.matches.length)
       if (ownOnly && missing.length) {
@@ -370,7 +375,6 @@ async function startAnalysis(db: Db, user: User, file: Buffer, input: z.infer<ty
         const estimates = await estimateFoods(provider, user.locale, missing.map((c) => ({ name: c.name, grams: c.estimatedGrams })), signal).catch(() => [])
         missing.forEach((c, i) => (c.estimate = estimates[i] ?? null))
       }
-      for (const k of asked.kept ?? []) k.match = k.foodId ? await getFood(db, user.id, k.foodId).then((f) => matchDto(foodDto(f)), () => null) : null
     } catch (e) {
       // the catalogue failed us, not the model: still a finished, failed analysis, not a stuck one
       const [row] = await db.update(aiAnalyses).set({ status: 'failed', error: 'Could not look up the foods' }).where(and(eq(aiAnalyses.id, id), eq(aiAnalyses.status, 'pending'))).returning()
@@ -428,22 +432,32 @@ export const confirmSchema = z.object({
       ]),
     )
     .min(1)
-    .max(20),
+    // the model may name 20 foods, and the person adds what it missed
+    .max(40),
 })
 
 /** The user-reviewed result becomes diary entries, flagged as estimated. */
 export async function confirmAnalysis(db: Db, user: User, id: string, input: z.infer<typeof confirmSchema>) {
   const a = await getAnalysis(db, user.id, id)
   if (a.status !== 'done') throw new HttpError(409, 'not_confirmable', a.status === 'confirmed' ? 'This analysis was already saved' : 'This analysis cannot be saved')
-  const entries = []
-  for (const item of input.items) {
-    const e =
-      'foodId' in item
-        ? await addEntry(db, user, { date: input.date, mealSlot: input.mealSlot, foodId: item.foodId, amount: item.amount, unit: item.unit, sourceKind: 'ai_photo', estimated: true, aiAnalysisId: a.id })
-        : await addEntry(db, user, { date: input.date, mealSlot: input.mealSlot, custom: item.custom, amount: 1, unit: 'serving', sourceKind: 'ai_photo', estimated: true, aiAnalysisId: a.id })
-    entries.push(entryDto(e))
+  // taken before anything is written, so a double tap cannot log the meal twice
+  const [taken] = await db.update(aiAnalyses).set({ status: 'confirmed', confirmedAt: new Date() }).where(and(eq(aiAnalyses.id, a.id), eq(aiAnalyses.status, 'done'))).returning({ id: aiAnalyses.id })
+  if (!taken) throw new HttpError(409, 'not_confirmable', 'This analysis was already saved')
+  const entries: ReturnType<typeof entryDto>[] = []
+  try {
+    for (const item of input.items) {
+      const e =
+        'foodId' in item
+          ? await addEntry(db, user, { date: input.date, mealSlot: input.mealSlot, foodId: item.foodId, amount: item.amount, unit: item.unit, sourceKind: 'ai_photo', estimated: true, aiAnalysisId: a.id })
+          : await addEntry(db, user, { date: input.date, mealSlot: input.mealSlot, custom: item.custom, amount: 1, unit: 'serving', sourceKind: 'ai_photo', estimated: true, aiAnalysisId: a.id })
+      entries.push(entryDto(e))
+    }
+  } catch (e) {
+    // one food could not be saved: none of the meal stays, so saving again does not double the rest
+    for (const x of entries) await deleteEntry(db, user.id, x.id)
+    await db.update(aiAnalyses).set({ status: 'done', confirmedAt: null }).where(eq(aiAnalyses.id, a.id))
+    throw e
   }
-  await db.update(aiAnalyses).set({ status: 'confirmed', confirmedAt: new Date() }).where(eq(aiAnalyses.id, a.id))
   return entries
 }
 

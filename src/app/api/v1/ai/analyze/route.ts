@@ -33,7 +33,7 @@ export const POST = route(async (req) => {
       throw new HttpError(400, 'invalid_upload', `The field "${name}" must be JSON`)
     }
   }
-  const input = analyzeOptionsSchema.parse({ note: text('note'), weight: text('weight') === undefined ? undefined : Number(text('weight')), previous: text('previous'), kept: list('kept'), removed: list('removed') })
+  const input = analyzeOptionsSchema.parse({ note: text('note'), weight: text('weight') === undefined ? undefined : Number(text('weight')), previous: text('previous'), kept: list('kept'), removed: list('removed'), ownOnly: text('ownOnly') === undefined ? undefined : text('ownOnly') === 'true' })
   const { analysis, done } = await analyzeMealPhoto(db, user, Buffer.from(await file.arrayBuffer()), {
     input,
     // a slow model finished after the page stopped waiting: tell the phone

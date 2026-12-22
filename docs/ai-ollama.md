@@ -8,14 +8,22 @@ offers manual entry.
 1. The browser shrinks the photo and uploads it; the server decodes it with sharp, strips metadata,
    resizes to 1280 px and re-encodes JPEG.
 2. The provider receives the image and a prompt asking for foods, search terms, a rough gram estimate and a
-   confidence per food, and things it could not see. Ollama gets the JSON schema as `format` (structured output).
+   confidence per food, and things it could not see. An optional note from the person ("fried in butter, no
+   dressing") goes along as quoted data. Ollama gets the JSON schema as `format` (structured output).
 3. The answer is validated strictly (`src/modules/ai/schema.ts`). Extra fields such as calories make it fail;
    it is never repaired.
+   With a weighed total the grams are scaled in code to add up to it (`src/modules/ai/scale.ts`); the model is
+   not told the weight, because that gave worse results.
 4. Each suggestion is matched against the local catalogue: the user's own foods first, then plain, generic
-   entries before mixed dishes and branded products (`src/modules/ai/rank.ts`). The user picks matches,
+   entries before mixed dishes and branded products (`src/modules/ai/rank.ts`). In other languages than English the
+   catalogue is also searched by the food's everyday name (`src/modules/ai/labelMatch.ts`). With "Only my own
+   foods" on, the catalogue is left out and the model estimates what is missing in a second, text-only
+   question; for a food without a match the user can ask for the same estimate. The user picks matches,
    corrects grams, removes or adds foods, and saves. Entries are flagged as estimated. Nutrients come from
-   the catalogue.
-5. Photos are deleted right after analysis unless the user chooses a retention period (1, 7 or 30 days).
+   the catalogue, or from an estimate that is marked as one.
+5. "Look again" sends the same photo once more with a correction and the earlier answer. Foods the user changed
+   or added stay. It is a new analysis, so the old list survives a failure.
+6. Photos are deleted right after analysis unless the user chooses a retention period (1, 7 or 30 days).
 
 ## Set up Ollama
 

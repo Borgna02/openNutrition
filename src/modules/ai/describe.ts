@@ -167,7 +167,7 @@ export async function estimateWithAi(db: Db, user: User, input: z.infer<typeof e
   }
 }
 
-export async function describeWithAi(db: Db, user: User, text: string): Promise<DescribedItem[]> {
+export async function describeWithAi(db: Db, user: User, text: string, ownOnly = !!user.settings.aiOwnFoodsOnly): Promise<DescribedItem[]> {
   const provider = await textProvider(db, user)
   let parsed
   try {
@@ -184,7 +184,7 @@ export async function describeWithAi(db: Db, user: User, text: string): Promise<
     const nutrients = nutrientsOf(f)
     const label = f.label?.trim() || f.name
     const estimate = nutrients.energy !== undefined ? { name: label, grams: f.estimatedGrams, nutrients } : null
-    const [hit] = await matchCandidate(db, user.id, f, { locale: user.locale, ownOnly: !!user.settings.aiOwnFoodsOnly })
+    const [hit] = await matchCandidate(db, user.id, f, { locale: user.locale, ownOnly })
     let amount: number | null = null
     let unit = 'g'
     if (hit && f.estimatedGrams) {
