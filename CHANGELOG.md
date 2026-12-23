@@ -20,6 +20,10 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - A drink's strength from Open Food Facts counts as grams of alcohol. (#146 by @Borgna02, thanks!)
 
 **Changed**
+- Protein, carbs and fat next to the calories in every food list, on your recipes, saved meals and the meals on Today. (idea from Discord, thanks!)
+- One tap less: the + for "same portion again" is on search results you have eaten before, on recipes (one portion) and on saved meals. Tap a saved meal to rename or tag it.
+- Undo after every way of logging food, also offline.
+- "Show more" in the food search adds to the list instead of replacing it.
 - Meal photos split a mixed dish into its ingredients, and plain foods come first when matching. (#103 and #104 by @jeroenwjb, thanks!)
 - "Describe a meal" works out calories and macros step by step before it answers.
 - The period picker in Stats stays at the top while you scroll. (#150 by @Borgna02, thanks!)
@@ -43,7 +47,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - A supplement taken on a day without food counts. "Nothing logged yet" only shows for a new account. The first week and month in Stats are shown whole. (#122, #123 and #148 by @Borgna02, thanks!)
 - Searching Open Food Facts no longer takes the whole screen down when something between the app and your server, such as a proxy, answers with something unexpected. You see an error next to the search instead.
 - The weekly check-in counts a fast of 24 hours or more that you recorded, even with nothing eaten. Those days were skipped, which made your burn look too high. Automatic fasts do not count, they could be days you forgot to log.
-- "Repeat yesterday" in the + menu and copying a meal to other days can be undone with one tap.
+- Small phones: long words no longer run out of the buttons on Add food, and no cut-off words next to the rings.
 - "This screen did not load" shows what went wrong, so a screenshot helps to find it.
 - API: pausing a supplement no longer resets its favourite and its "counts toward totals". (#164, thanks @toaksoy)
 - Self-hosting: the Swiss import says so when the workbook is not the German one, instead of importing nothing. (#114, thanks @TheJotra and @victorhobdev)

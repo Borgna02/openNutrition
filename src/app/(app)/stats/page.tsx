@@ -115,7 +115,7 @@ export default function StatsPage() {
     t: ms(d.date),
     y: 0,
     d: d.date,
-    note: (['protein', 'carbohydrate', 'fat'] as const).map((c) => `${t(`nutrient.${c}` as MessageKey).slice(0, 1)} ${d.food[c] !== undefined ? fmt.num(d.food[c]!, 0) : '?'}`).join(' · ') + ' g',
+    note: ([['protein', 'macro.p'], ['carbohydrate', 'macro.c'], ['fat', 'macro.f']] as const).map(([c, short]) => `${t(short)} ${d.food[c] !== undefined ? fmt.num(d.food[c]!, 0) : '?'}`).join(' · ') + ' g',
   }))
   const macroSeries = (['protein', 'carbohydrate', 'fat'] as const).map((c) => ({
     color: colorOf(c),

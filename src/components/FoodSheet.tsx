@@ -3,11 +3,14 @@
 // Used for new entries, editing entries, recipes and barcode results.
 import Link from 'next/link'
 import { useMemo, useState, type ReactNode } from 'react'
+import type { NutrientMap } from '@/lib/nutrients/registry'
 import { nutrientsFor, type NutritionBasis, type Serving } from '@/lib/nutrients/calc'
 import { ConversionError } from '@/lib/nutrients/units'
 import type { MessageKey, T } from '@/i18n'
 import { localName } from '@/i18n/locales'
 import type { Entry, Food } from '@/lib/client/types'
+import { foodName } from '@/lib/client/foodName'
+import { undoToast, type Logged } from './undo'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { useApp } from './AppProvider'
 import { mealIcon } from '@/lib/client/icons'
@@ -72,23 +75,23 @@ export function sheetFoodFromFood(f: Food): SheetFood {
 }
 
 /** The last portion of a recent food, as "120 g" or "1 × slice", with its energy. */
-export function lastPortion(f: Food, t: T, imperial: boolean): { label: string; energy: number | undefined } | null {
+export function lastPortion(f: Food, t: T, imperial: boolean): { label: string; nutrients: NutrientMap } | null {
   if (!f.last) return null
   const b = sheetFoodFromFood(f).basis
   const opt = unitOptions(b, t, imperial).find((o) => o.value === f.last!.unit)
   const n = Math.round(f.last.amount * 100) / 100
   const label = f.last.unit.startsWith('serving') ? `${n} × ${opt?.label ?? t('common.serving')}` : `${n} ${opt?.label ?? f.last.unit}`
-  let energy: number | undefined
+  let nutrients: NutrientMap = {}
   try {
-    energy = nutrientsFor(b, { amount: f.last.amount, unit: f.last.unit }).nutrients.energy
+    nutrients = nutrientsFor(b, { amount: f.last.amount, unit: f.last.unit }).nutrients
   } catch {
-    energy = undefined
+    // a portion that is gone from the food: its name still helps
   }
-  return { label, energy }
+  return { label, nutrients }
 }
 
 /** Log a recent food again with its last portion, in one tap, with Undo. */
-export async function logLast(f: Food, date: string, mealSlot: string, t: T) {
+export async function logLast(f: Food, date: string, mealSlot: string, t: T, locale: string) {
   if (!f.last) return
   const b = sheetFoodFromFood(f).basis
   let nutrients
@@ -97,10 +100,9 @@ export async function logLast(f: Food, date: string, mealSlot: string, t: T) {
   } catch {
     nutrients = undefined
   }
-  const r = await api<{ entry?: { id: string } }>('/api/v1/diary/entries', { hint: { name: f.name, nutrients }, body: { date, mealSlot, foodId: f.id, amount: f.last.amount, unit: f.last.unit, sourceKind: 'recent' } })
+  const r = await api<Logged>('/api/v1/diary/entries', { hint: { name: f.name, nutrients }, body: { date, mealSlot, foodId: f.id, amount: f.last.amount, unit: f.last.unit, sourceKind: 'recent' } })
   invalidate('/api/v1/diary/', '/api/v1/foods/recent', '/api/v1/foods/frequent', '/api/v1/analytics/')
-  const id = r.entry?.id
-  toast(t('add.logged', { name: f.name }), false, id ? { label: t('common.undo'), run: () => void api(`/api/v1/diary/entries/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => invalidate('/api/v1/diary/', '/api/v1/analytics/')).catch(() => {}) } : undefined)
+  undoToast([r], t('add.logged', { name: foodName(f, locale) }), t)
 }
 
 export function sheetFoodFromEntry(e: Entry): SheetFood {
@@ -225,10 +227,11 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
     if (!amount || !result?.ok) return
     setBusy(true)
     try {
+      let made: Logged | null = null
       if (entry) {
         await api(`/api/v1/diary/entries/${entry.id}`, { method: 'PATCH', body: { amount, unit, mealSlot, date: day, estimated } })
       } else {
-        await api('/api/v1/diary/entries', {
+        made = await api<Logged>('/api/v1/diary/entries', {
           hint: { name: food.name, nutrients: result.r.nutrients },
           body: {
             date: day,
@@ -242,7 +245,8 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
         })
       }
       invalidate('/api/v1/diary/', '/api/v1/foods/recent', '/api/v1/foods/frequent', '/api/v1/analytics/')
-      toast(entry ? t('common.saved') : t('add.logged', { name: localName(food.names, user.locale) ?? food.name }))
+      if (made) undoToast([made], t('add.logged', { name: localName(food.names, user.locale) ?? food.name }), t)
+      else toast(t('common.saved'))
       onLogged?.()
       onClose()
     } catch (e) {

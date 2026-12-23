@@ -311,6 +311,10 @@ body {
 .lrow-m { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .lrow-t { font-size: 1.0625rem; letter-spacing: -0.012em; line-height: 1.25; }
 .lrow-s { font-size: 0.8125rem; color: var(--label-2); line-height: 1.3; }
+/* protein, carbs and fat of a food, a recipe or a meal, in one line (components/Macros.tsx) */
+.macros { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 0.8125rem; line-height: 1.35; color: var(--label-2); }
+.macros > span { white-space: nowrap; max-width: 100%; }
+.macros i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-inline-end: 4px; vertical-align: 0.08em; }
 .lrow-v { color: var(--label-2); font-size: 1.0625rem; flex: 0 1 auto; max-width: 55%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: end; }
 /* on the smallest phones a value like "Lose 0.5 kg a week" wraps onto a second line instead of losing its end */
 @media (max-width: 359px) { .lrow-v { font-size: 0.9375rem; line-height: 1.25; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } }
@@ -491,11 +495,13 @@ textarea.field { min-height: 92px; resize: vertical; line-height: 1.42; }
 .ov-v b { font-size: clamp(1.0625rem, calc(5.2vw * var(--text-k, 1)), 1.3125rem); font-weight: 700; letter-spacing: -0.02em; }
 .ov-v span { font-size: 0.8125rem; color: var(--label-2); }
 /* compact overview: the goals as rows next to the rings (label left, value right) */
-.ov-side { margin-top: 10px; display: grid; gap: 4px; }
+.ov-side { margin-top: 10px; display: grid; gap: 4px; container: ov-side / inline-size; }
 .ov-side .ov-stat { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 .ov-side .ov-stat dt { flex: 1 1 auto; }
 .ov-side .ov-v { margin-top: 0; flex: none; }
 .ov-side .ov-v b { font-size: 1rem; }
+/* next to the rings on a small phone a cut-off word helps nobody: the icon stays, a screen reader still reads the word */
+@container ov-side (max-width: 11rem) { .ov-side .ov-stat dt > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
 .ov-side .ov-v span { font-size: 0.75rem; }
 .wk-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin: -6px -4px 12px; }
 .wk-d { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 6px 0 7px; border-radius: 12px; cursor: pointer; transition: background var(--fast); }
@@ -727,6 +733,8 @@ button.hm-c { cursor: pointer; }
 .fb-search input::-webkit-search-cancel-button { display: none; }
 .fb-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 14px; }
 .fb-action { display: flex; flex-direction: column; align-items: center; gap: 7px; background: var(--surface); border-radius: var(--r-card); padding: 12px 6px; font-size: 0.8125rem; text-align: center; cursor: pointer; transition: transform var(--fast) var(--ease); }
+/* "Beschreiben" is wider than a fifth of a 320 px phone */
+@media (max-width: 359px) { .fb-actions { gap: 6px; } .fb-action { padding-inline: 2px; font-size: min(0.6875rem, 12px); letter-spacing: -0.02em; } }
 .fb-action:active { transform: scale(var(--press-scale)); }
 .fb-action .qa-i { width: 36px; height: 36px; font-size: 1.1875rem; border-radius: 10px; }
 

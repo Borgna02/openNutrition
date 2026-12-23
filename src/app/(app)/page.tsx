@@ -10,8 +10,9 @@ import { FoodSheet, lastPortion, logLast, sheetFoodFromEntry, sheetFoodFromFood 
 import { defaultMeal } from '@/components/AddSheet'
 import { whatFits } from '@/lib/client/suggest'
 import { nutrientsFor } from '@/lib/nutrients/calc'
-import { copiedToast, type Copied } from '@/components/copied'
+import { undoToast, type Logged } from '@/components/undo'
 import Icon from '@/components/Icon'
+import { Macros } from '@/components/Macros'
 import { ActivityRings } from '@/components/ActivityRings'
 import { DrinkSheet, quickWater } from '@/components/DrinkSheet'
 import { PlanDaySheet } from '@/components/PlanDaySheet'
@@ -213,9 +214,9 @@ export default function TodayPage() {
 
   async function copyFrom(fromDate: string, fromMeal?: string, toMeal?: string) {
     try {
-      const r = await api<Copied>('/api/v1/diary/copy', { body: { fromDate, toDate: date, fromMeal, toMeal } })
+      const r = await api<Logged>('/api/v1/diary/copy', { body: { fromDate, toDate: date, fromMeal, toMeal } })
       invalidate('/api/v1/diary/', '/api/v1/analytics/')
-      copiedToast([r], t('meal.copied', { n: r.entries?.length ?? 0 }), t)
+      undoToast([r], r.queued ? t('sync.pending') : t('meal.copied', { n: r.entries?.length ?? 0 }), t)
     } catch (e) {
       toast(errorText(e, t), true)
     }
@@ -330,8 +331,8 @@ export default function TodayPage() {
                       : t('meal.budget', { goal: fmt.energy(mealGoal(m.id)!) })
                     : m.entries.length ? (m.subtotal.totals.energy !== undefined ? fmt.energy(m.subtotal.totals.energy) : t('common.unknown')) : bare ? null : t('meal.empty')}
                   {isPartial(m.subtotal, 'energy') && <span className="miss"> · ≥</span>}
-                  {m.entries.length > 0 && m.subtotal.totals.protein !== undefined && ` · ${fmt.num(m.subtotal.totals.protein, 0)} g ${t('nutrient.protein')}`}
                 </div>
+                {m.entries.length > 0 && <Macros n={m.subtotal.totals} />}
               </div>
               <button className="iconbtn" onClick={() => setMealMenu(m.id)} aria-label={t('common.more')} data-tour="meal-more">
                 <Icon name="more" />
@@ -907,10 +908,10 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
             onClick={async () => {
               setCopying(true)
               try {
-                const done: Copied[] = []
-                for (const d of targets) done.push(await api<Copied>('/api/v1/diary/copy', { body: { fromDate: date, toDate: d, fromMeal: meal.id, toMeal: meal.id } }))
+                const done: Logged[] = []
+                for (const d of targets) done.push(await api<Logged>('/api/v1/diary/copy', { body: { fromDate: date, toDate: d, fromMeal: meal.id, toMeal: meal.id } }))
                 invalidate('/api/v1/diary/', '/api/v1/analytics/')
-                copiedToast(done, t('meal.copiedTo', { n: targets.length }), t)
+                undoToast(done, done.some((r) => r.queued) ? t('sync.pending') : t('meal.copiedTo', { n: targets.length }), t)
                 setTargets([])
                 onClose()
               } catch (e) {
@@ -1058,10 +1059,11 @@ function WhatFits({ totals, targets, date }: { totals: Totals; targets: Targets;
           <div key={p.food.id} className="lrow">
             <span className="lrow-m">
               <span className="lrow-t clamp2">{p.food.name}</span>
-              <span className="lrow-s">{lastPortion(p.food.food, t, imperial)?.label}{p.food.protein !== undefined ? ` · ${fmt.num(p.food.protein, 0)} g ${t('nutrient.protein')}` : ''}{p.proteinShare !== null && left.protein! >= 15 ? ` · ${t('fits.closes', { pct: Math.round(p.proteinShare * 100) })}` : ''}</span>
+              <Macros n={lastPortion(p.food.food, t, imperial)?.nutrients ?? {}} />
+              <span className="lrow-s">{lastPortion(p.food.food, t, imperial)?.label}{p.proteinShare !== null && left.protein! >= 15 ? ` · ${t('fits.closes', { pct: Math.round(p.proteinShare * 100) })}` : ''}</span>
             </span>
             <span className="lrow-v num">{p.food.energy !== undefined ? fmt.energyNum(p.food.energy) : ''}</span>
-            <button className="quick-add" onClick={() => void logLast(p.food.food, date, defaultMeal(user.settings.mealSlots), t).catch((e) => toast(errorText(e, t), true))} aria-label={t('add.again', { name: p.food.name, amount: lastPortion(p.food.food, t, imperial)?.label ?? '' })}>
+            <button className="quick-add" onClick={() => void logLast(p.food.food, date, defaultMeal(user.settings.mealSlots), t, user.locale).catch((e) => toast(errorText(e, t), true))} aria-label={t('add.again', { name: p.food.name, amount: lastPortion(p.food.food, t, imperial)?.label ?? '' })}>
               <Icon name="plus" />
             </button>
           </div>

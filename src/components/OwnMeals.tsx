@@ -7,8 +7,10 @@ import { useMemo, useState } from 'react'
 import { useApp } from './AppProvider'
 import type { SheetFood } from './FoodSheet'
 import Icon from './Icon'
+import { Macros } from './Macros'
 import { TagField, useKnownTags } from './TagField'
 import { Empty, ErrorBox, Sheet, Skeleton, toast, errorText } from './ui'
+import { undoToast, type Logged } from './undo'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { localISO } from '@/lib/client/format'
 import { searchOwn } from '@/lib/ownSearch'
@@ -38,33 +40,42 @@ const SEARCH_FROM = 9
 /** Hits of one's own shown above the catalogue before "Show more". */
 const FIRST_HITS = 4
 
-function RecipeRow({ r, onPick }: { r: RecipeDto; onPick: (f: SheetFood) => void }) {
+function RecipeRow({ r, date, meal, onPick }: { r: RecipeDto; date: string; meal: string; onPick: (f: SheetFood) => void }) {
   const { t, fmt } = useApp()
   const n = r.nutrition
+  const food: SheetFood = {
+    foodId: null,
+    recipeId: r.id,
+    name: r.name,
+    brand: null,
+    source: 'recipe',
+    // the server recomputes from the recipe; this basis drives the live preview
+    basis: n.weightG
+      ? { basisUnit: 'g', nutrients: Object.fromEntries(Object.entries(n.perServing).map(([k, v]) => [k, ((v as number) * r.servings * 100) / n.weightG!])), flags: n.flags, servings: [{ id: 'portion', label: t('recipe.perPortion'), quantity: n.weightG / r.servings, unit: 'g' }], defaultServingId: 'portion' }
+      : { basisUnit: 'serving', nutrients: n.perServing, flags: n.flags, servings: [{ id: 'portion', label: t('recipe.perPortion'), quantity: 1, unit: 'serving' }], defaultServingId: 'portion' },
+    license: null,
+    attribution: t('source.recipe'),
+  }
+  /** the + is one portion, as the row says */
+  async function log() {
+    try {
+      const made = await api<Logged>('/api/v1/diary/entries', { hint: { name: r.name, nutrients: n.perServing }, body: { date, mealSlot: meal, recipeId: r.id, amount: 1, unit: 'serving:portion', sourceKind: 'recipe' } })
+      invalidate('/api/v1/diary/', '/api/v1/analytics/')
+      undoToast([made], t('add.logged', { name: r.name }), t)
+    } catch (e) {
+      toast(errorText(e, t), true)
+    }
+  }
   return (
-    <div className="lrow">
-      <button
-        className="lrow-m text-start"
-        onClick={() =>
-          onPick({
-            foodId: null,
-            recipeId: r.id,
-            name: r.name,
-            brand: null,
-            source: 'recipe',
-            // the server recomputes from the recipe; this basis drives the live preview
-            basis: n.weightG
-              ? { basisUnit: 'g', nutrients: Object.fromEntries(Object.entries(n.perServing).map(([k, v]) => [k, ((v as number) * r.servings * 100) / n.weightG!])), flags: n.flags, servings: [{ id: 'portion', label: t('recipe.perPortion'), quantity: n.weightG / r.servings, unit: 'g' }], defaultServingId: 'portion' }
-              : { basisUnit: 'serving', nutrients: n.perServing, flags: n.flags, servings: [{ id: 'portion', label: t('recipe.perPortion'), quantity: 1, unit: 'serving' }], defaultServingId: 'portion' },
-            license: null,
-            attribution: t('source.recipe'),
-          })
-        }
-      >
-        <span className="lrow-t">{r.name}</span>
-        <span className="lrow-s">{n.perServing.energy !== undefined ? fmt.energy(n.perServing.energy) : '?'} · {t('recipe.perPortion')}</span>
+    <div className="lrow-quick">
+      <button className="lrow tap" onClick={() => onPick(food)}>
+        <span className="lrow-m">
+          <span className="lrow-t">{r.name}</span>
+          <Macros n={n.perServing} lead={n.perServing.energy !== undefined ? fmt.energy(n.perServing.energy) : '?'} after={t('recipe.perPortion')} />
+        </span>
       </button>
-      <Link className="iconbtn !bg-transparent" href={`/recipes/${r.id}`} aria-label={t('common.edit')}><Icon name="pencil" /></Link>
+      <Link className="iconbtn !bg-transparent self-center" href={`/recipes/${r.id}`} aria-label={t('common.edit')}><Icon name="pencil" /></Link>
+      <button className="quick-add" onClick={() => void log()} aria-label={t('add.again', { name: r.name, amount: t('recipe.perPortion') })}><Icon name="plus" /></button>
     </div>
   )
 }
@@ -76,9 +87,9 @@ function MealRow({ m, date, meal, onEdit }: { m: SavedMealDto; date: string; mea
   async function log() {
     setBusy(true)
     try {
-      await api(`/api/v1/saved-meals/${m.id}/log`, { hint: { name: m.name, nutrients: m.totals.totals }, body: { date, mealSlot: meal } })
+      const r = await api<Logged>(`/api/v1/saved-meals/${m.id}/log`, { hint: { name: m.name, nutrients: m.totals.totals }, body: { date, mealSlot: meal } })
       invalidate('/api/v1/diary/', '/api/v1/analytics/', '/api/v1/foods/recent', '/api/v1/foods/frequent')
-      toast(t('add.logged', { name: m.name }))
+      undoToast([r], t('add.logged', { name: m.name }), t)
       router.push(date === localISO() ? '/' : `/?date=${date}`)
     } catch (e) {
       toast(errorText(e, t), true)
@@ -87,13 +98,14 @@ function MealRow({ m, date, meal, onEdit }: { m: SavedMealDto; date: string; mea
     }
   }
   return (
-    <div className="lrow">
-      <span className="lrow-m">
-        <span className="lrow-t">{m.name}</span>
-        <span className="lrow-s">{[m.items.length > 1 && t('dash.entries', { n: m.items.length }), m.totals.totals.energy !== undefined && fmt.energy(m.totals.totals.energy)].filter(Boolean).join(' · ')}</span>
-      </span>
-      <button className="iconbtn !bg-transparent" onClick={onEdit} aria-label={t('common.edit')}><Icon name="pencil" /></button>
-      <button className="btn tinted xs" disabled={busy} onClick={() => void log()} aria-label={t('add.logMeal')}>{t('add.logShort')}</button>
+    <div className="lrow-quick">
+      <button className="lrow tap" onClick={onEdit}>
+        <span className="lrow-m">
+          <span className="lrow-t">{m.name}</span>
+          <Macros n={m.totals.totals} lead={m.totals.totals.energy !== undefined ? fmt.energy(m.totals.totals.energy) : '?'} after={m.items.length > 1 && t('dash.entries', { n: m.items.length })} />
+        </span>
+      </button>
+      <button className="quick-add" disabled={busy} onClick={() => void log()} aria-label={t('add.logMeal')}><Icon name="plus" /></button>
     </div>
   )
 }
@@ -168,7 +180,7 @@ function useListFilter<T extends { name: string; tags?: string[] }>(items: T[] |
   return { shown, controls }
 }
 
-export function Recipes({ onPick }: { onPick: (f: SheetFood) => void }) {
+export function Recipes({ date, meal, onPick }: { date: string; meal: string; onPick: (f: SheetFood) => void }) {
   const { t } = useApp()
   const r = useApi<{ items: RecipeDto[] }>('/api/v1/recipes')
   const { shown, controls } = useListFilter(r.data?.items, t('add.searchRecipes'), ingredientNames)
@@ -179,7 +191,7 @@ export function Recipes({ onPick }: { onPick: (f: SheetFood) => void }) {
     <>
       {controls}
       <section className="sect-b">
-        {!r.data ? <Skeleton h={56} /> : shown.map((x) => <RecipeRow key={x.id} r={x} onPick={onPick} />)}
+        {!r.data ? <Skeleton h={56} /> : shown.map((x) => <RecipeRow key={x.id} r={x} date={date} meal={meal} onPick={onPick} />)}
         <Link href="/recipes/new" className="lrow tap acc">
           <span className="lrow-i"><Icon name="plus" /></span>
           <span className="lrow-t">{t('add.newRecipe')}</span>
@@ -243,7 +255,7 @@ export function OwnResults({ q, hits, date, meal, onPick }: { q: string; hits: O
         <>
           <div className="sec-t !mt-0"><span>{title}</span></div>
           <section className="sect-b mb-3" aria-label={title}>
-            {(all ? rows : rows.slice(0, FIRST_HITS)).map((x) => (x.r ? <RecipeRow key={x.r.id} r={x.r} onPick={onPick} /> : <MealRow key={x.m.id} m={x.m} date={date} meal={meal} onEdit={() => setEditing(x.m)} />))}
+            {(all ? rows : rows.slice(0, FIRST_HITS)).map((x) => (x.r ? <RecipeRow key={x.r.id} r={x.r} date={date} meal={meal} onPick={onPick} /> : <MealRow key={x.m.id} m={x.m} date={date} meal={meal} onEdit={() => setEditing(x.m)} />))}
             {!all && rows.length > FIRST_HITS && (
               <button className="lrow tap acc justify-center" onClick={() => setAll(true)}>
                 <span className="lrow-t">{t('foods.more')} ({rows.length - FIRST_HITS})</span>

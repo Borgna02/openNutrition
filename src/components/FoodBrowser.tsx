@@ -12,6 +12,7 @@ import { FoodRow } from './FoodRow'
 import { DescribeSheet } from './DescribeSheet'
 import { FoodSheet, logLast, sheetFoodFromFood, type SheetFood } from './FoodSheet'
 import Icon from './Icon'
+import { undoToast, type Logged } from './undo'
 import { OwnResults, Recipes, SavedMeals, useOwnHits, useOwnLists } from './OwnMeals'
 import { Empty, ErrorBox, NumberInput, Segmented, Sheet, Skeleton, toast, errorText, Tip } from './ui'
 import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
@@ -35,7 +36,7 @@ function useDebounced<T>(v: T, ms: number): T {
 }
 
 export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date: string; meal: string }) {
-  const { t } = useApp()
+  const { t, user } = useApp()
   const [q, setQ] = useState('')
   const [category, setCategory] = useState<string | null>(null)
   const [view, setView] = useState<View>(mode === 'browse' ? 'categories' : 'recent')
@@ -147,7 +148,7 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
       )}
 
       {searching ? (
-        <SearchResults q={dq} category={category} byProtein={byProtein} onPick={(f) => pick(f, 'search')} pickedIds={pickedIds} mode={mode} date={date} meal={meal} onRecipe={(food) => setSelected({ food, kind: 'recipe' })} />
+        <SearchResults q={dq} category={category} byProtein={byProtein} onPick={(f) => pick(f, 'search')} onQuick={(f) => void logLast(f, date, meal, t, user.locale).catch((e) => toast(errorText(e, t), true))} pickedIds={pickedIds} mode={mode} date={date} meal={meal} onRecipe={(food) => setSelected({ food, kind: 'recipe' })} />
       ) : (
         <>
           <div className="seg-range" data-tour="add-tabs">
@@ -170,12 +171,12 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
               icon={often ? 'chartLine' : 'history'}
               onPick={(f) => pick(f, 'recent')}
               pickedIds={pickedIds}
-              onQuick={(f) => void logLast(f, date, meal, t).catch((e) => toast(errorText(e, t), true))}
+              onQuick={(f) => void logLast(f, date, meal, t, user.locale).catch((e) => toast(errorText(e, t), true))}
             />
           )}
           {view === 'favourites' && <FoodList path="/api/v1/favourites" favIds={favIds} empty={t('add.noFavourites')} icon="star" onPick={(f) => pick(f, 'favourite')} pickedIds={pickedIds} />}
           {view === 'mine' && <FoodList path="/api/v1/foods?mine=true&pageSize=50" favIds={favIds} empty={t('foods.noMine')} icon="plusCircle" onPick={(f) => pick(f, 'search')} action={<Link href="/contribute" className="btn tinted sm">{t('foods.addProduct')}</Link>} />}
-          {view === 'recipes' && <Recipes onPick={(food) => setSelected({ food, kind: 'recipe' })} />}
+          {view === 'recipes' && <Recipes date={date} meal={meal} onPick={(food) => setSelected({ food, kind: 'recipe' })} />}
           {view === 'meals' && <SavedMeals date={date} meal={meal} />}
         </>
       )}
@@ -220,9 +221,10 @@ function MultiBar({ picked, date, meal, onDone }: { picked: Food[]; date: string
     setBusy(true)
     try {
       // one after the other, through the same queue as single logs (works offline too)
-      for (const r of rows) await api('/api/v1/diary/entries', { hint: { name: r.f.name, nutrients: r.nutrients }, body: { date, mealSlot: meal, foodId: r.f.id, amount: r.p.amount, unit: r.p.unit, sourceKind: r.f.last ? 'recent' : 'search' } })
+      const made: Logged[] = []
+      for (const r of rows) made.push(await api<Logged>('/api/v1/diary/entries', { hint: { name: r.f.name, nutrients: r.nutrients }, body: { date, mealSlot: meal, foodId: r.f.id, amount: r.p.amount, unit: r.p.unit, sourceKind: r.f.last ? 'recent' : 'search' } }))
       invalidate('/api/v1/diary/', '/api/v1/foods/recent', '/api/v1/foods/frequent', '/api/v1/analytics/')
-      toast(t('add.multiLogged', { n: rows.length }))
+      undoToast(made, t('add.multiLogged', { n: rows.length }), t)
       onDone()
       router.push(date === localISO() ? '/' : `/?date=${date}`)
     } catch (e) {
@@ -251,6 +253,8 @@ interface SearchProps {
   category: string | null
   byProtein?: boolean
   onPick: (f: Food) => void
+  /** logs a food eaten before with its last portion */
+  onQuick: (f: Food) => void
   pickedIds?: Set<string> | null
   mode: 'log' | 'browse'
   date: string
@@ -258,7 +262,7 @@ interface SearchProps {
   onRecipe: (f: SheetFood) => void
 }
 
-function SearchResults({ q, category, byProtein, onPick, pickedIds, mode, date, meal, onRecipe }: SearchProps) {
+function SearchResults({ q, category, byProtein, onPick, onQuick, pickedIds, mode, date, meal, onRecipe }: SearchProps) {
   const { t, user } = useApp()
   const [page, setPage] = useState(1)
   const [seen, setSeen] = useState(q + '|' + category + '|' + byProtein)
@@ -272,8 +276,8 @@ function SearchResults({ q, category, byProtein, onPick, pickedIds, mode, date, 
     setOnline(null)
     setOnlineError(null)
   }
-  const path = `/api/v1/foods?q=${encodeURIComponent(q)}&page=${page}${q.length >= 2 ? '&remember=1' : ''}${category ? `&category=${encodeURIComponent(category)}` : ''}${byProtein ? '&sort=protein' : ''}`
-  const res = useApi<{ items: Food[]; hasMore: boolean }>(path)
+  const pathOf = (n: number) => `/api/v1/foods?q=${encodeURIComponent(q)}&page=${n}${q.length >= 2 ? '&remember=1' : ''}${category ? `&category=${encodeURIComponent(category)}` : ''}${byProtein ? '&sort=protein' : ''}`
+  const res = useApi<{ items: Food[]; hasMore: boolean }>(pathOf(1))
   const sources = useApi<{ sources: { id: string; live: boolean }[] }>('/api/v1/sources')
   const live = (id: string) => !!sources.data?.sources.find((s) => s.id === id && s.live)
   // offline the catalogue is out of reach: search what this device has seen instead
@@ -320,16 +324,16 @@ function SearchResults({ q, category, byProtein, onPick, pickedIds, mode, date, 
       {hasOwn && res.data && res.data.items.length > 0 && <div className="sec-t"><span>{t('foods.title')}</span></div>}
       {res.data && res.data.items.length > 0 && (
         <section className="sect-b mb-3" aria-label={t('add.tab.search')}>
-          {res.data.items.map((f) => <FoodRow key={f.id} food={f} onClick={() => onPick(f)} checked={pickedIds ? pickedIds.has(f.id) : undefined} showDensity={byProtein} />)}
-          {res.data.hasMore && (
+          {res.data.items.map((f) => <FoodRow key={f.id} food={f} onClick={() => onPick(f)} onQuick={() => onQuick(f)} checked={pickedIds ? pickedIds.has(f.id) : undefined} showDensity={byProtein} />)}
+          {Array.from({ length: page - 1 }, (_, i) => (
+            <MoreFoods key={i} path={pathOf(i + 2)} last={i + 2 === page} onMore={() => setPage((p) => p + 1)} onPick={onPick} onQuick={onQuick} pickedIds={pickedIds} showDensity={byProtein} />
+          ))}
+          {page === 1 && res.data.hasMore && (
             <button className="lrow tap acc justify-center" onClick={() => setPage((p) => p + 1)}>
               <span className="lrow-t">{t('foods.more')}</span>
             </button>
           )}
         </section>
-      )}
-      {page > 1 && (
-        <button className="btn plain sm mb-3" onClick={() => setPage((p) => p - 1)}><Icon name="chevronLeft" /> {t('foods.previous')}</button>
       )}
       {res.data && res.data.items.length === 0 && !hasOwn && <Empty icon="magnifier" title={t('add.noResults')}>{q.length >= 2 ? t('foods.noResultsHint') : null}</Empty>}
 
@@ -369,6 +373,24 @@ function SearchResults({ q, category, byProtein, onPick, pickedIds, mode, date, 
           <div className="sec-t"><span>{t('add.onlineResults')}</span><span>{t(`source.${online.provider}` as MessageKey)}{online.country ? ` · ${online.country}` : ''}</span></div>
           {online.items.length === 0 ? <Empty icon="globe" title={t('add.noResults')} /> : <section className="sect-b">{online.items.map((f) => <FoodRow key={f.id} food={f} onClick={() => onPick(f)} checked={pickedIds ? pickedIds.has(f.id) : undefined} />)}</section>}
         </>
+      )}
+    </>
+  )
+}
+
+/** The next foods of a search, under the ones already there. */
+function MoreFoods({ path, last, onMore, onPick, onQuick, pickedIds, showDensity }: { path: string; last: boolean; onMore: () => void; onPick: (f: Food) => void; onQuick: (f: Food) => void; pickedIds?: Set<string> | null; showDensity?: boolean }) {
+  const { t } = useApp()
+  const r = useApi<{ items: Food[]; hasMore: boolean }>(path)
+  if (r.error && !r.data) return <ErrorBox error={r.error} onRetry={r.reload} t={t} />
+  if (!r.data) return <Skeleton h={56} />
+  return (
+    <>
+      {r.data.items.map((f) => <FoodRow key={f.id} food={f} onClick={() => onPick(f)} onQuick={() => onQuick(f)} checked={pickedIds ? pickedIds.has(f.id) : undefined} showDensity={showDensity} />)}
+      {last && r.data.hasMore && (
+        <button className="lrow tap acc justify-center" onClick={onMore}>
+          <span className="lrow-t">{t('foods.more')}</span>
+        </button>
       )}
     </>
   )
@@ -481,12 +503,12 @@ function AverageBody({ onClose, date, meal, slot }: { onClose: () => void; date:
     setBusy(true)
     try {
       const name = t('avg.title', { meal: slot })
-      await api('/api/v1/diary/entries', {
+      const made = await api<Logged>('/api/v1/diary/entries', {
         hint: { name, nutrients: a.nutrients },
         body: { date, mealSlot: meal, amount: 1, unit: 'serving', sourceKind: 'custom', estimated: true, snapshot: { name, source: 'average', sourceId: meal, basisUnit: 'serving', nutrients: a.nutrients, servings: [{ id: 'entry', label: 'entry', quantity: 1, unit: 'serving' }], defaultServingId: 'entry' } },
       })
       invalidate('/api/v1/diary/', '/api/v1/analytics/')
-      toast(t('add.logged', { name }))
+      undoToast([made], t('add.logged', { name }), t)
       onClose()
       router.push(date === localISO() ? '/' : `/?date=${date}`)
     } catch (e) {
@@ -540,9 +562,9 @@ function QuickSheet({ open, onClose, date, meal }: { open: boolean; onClose: () 
     try {
       // no name needed: "Quick entry" is a fine label for a number off a menu
       const label = name.trim() || t('add.quickTitle')
-      await api('/api/v1/diary/entries', { body: { date, mealSlot: meal, custom: { name: label, nutrients }, amount: 1, unit: 'serving', sourceKind: 'custom', estimated: true } })
+      const made = await api<Logged>('/api/v1/diary/entries', { body: { date, mealSlot: meal, custom: { name: label, nutrients }, amount: 1, unit: 'serving', sourceKind: 'custom', estimated: true } })
       invalidate('/api/v1/diary/', '/api/v1/analytics/')
-      toast(t('add.logged', { name: label }))
+      undoToast([made], t('add.logged', { name: label }), t)
       onClose()
       router.push(date === localISO() ? '/' : `/?date=${date}`)
     } catch (e) {

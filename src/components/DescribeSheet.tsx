@@ -13,6 +13,7 @@ import { sheetFoodFromFood } from './FoodSheet'
 import Icon from './Icon'
 import { NumberInput, Sheet, toast, errorText } from './ui'
 import { defaultAmount, unitOptions } from './units'
+import { undoToast, type Logged } from './undo'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { localISO } from '@/lib/client/format'
 import { foodName } from '@/lib/client/foodName'
@@ -132,13 +133,14 @@ function DescribeBody({ onClose, date, meal }: { onClose: () => void; date: stri
   async function logAll() {
     setBusy(true)
     try {
+      const made: Logged[] = []
       for (const i of chosen) {
-        if (i.food) await api('/api/v1/diary/entries', { hint: { name: i.food.name, nutrients: energyOf(i) }, body: { date, mealSlot: meal, foodId: i.food.id, amount: i.amount, unit: i.unit, sourceKind: 'search', estimated: byAi } })
+        if (i.food) made.push(await api<Logged>('/api/v1/diary/entries', { hint: { name: i.food.name, nutrients: energyOf(i) }, body: { date, mealSlot: meal, foodId: i.food.id, amount: i.amount, unit: i.unit, sourceKind: 'search', estimated: byAi } }))
         // not in the catalogue: the AI's numbers for the whole portion, as one estimated entry
-        else await api('/api/v1/diary/entries', { hint: { name: i.estimate!.name, nutrients: i.estimate!.nutrients }, body: { date, mealSlot: meal, custom: { name: i.estimate!.name, nutrients: i.estimate!.nutrients }, amount: 1, unit: 'serving', sourceKind: 'custom', estimated: true } })
+        else made.push(await api<Logged>('/api/v1/diary/entries', { hint: { name: i.estimate!.name, nutrients: i.estimate!.nutrients }, body: { date, mealSlot: meal, custom: { name: i.estimate!.name, nutrients: i.estimate!.nutrients }, amount: 1, unit: 'serving', sourceKind: 'custom', estimated: true } }))
       }
       invalidate('/api/v1/diary/', '/api/v1/foods/recent', '/api/v1/foods/frequent', '/api/v1/analytics/')
-      toast(t('add.multiLogged', { n: chosen.length }))
+      undoToast(made, t('add.multiLogged', { n: chosen.length }), t)
       onClose()
       router.push(date === localISO() ? '/' : `/?date=${date}`)
     } catch (e) {

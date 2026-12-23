@@ -58,9 +58,9 @@ function LeftOver({ date }: { date: string }) {
     items.push({ k: c, label, left: goal - (totals.count === 0 ? 0 : (totals.totals[c] ?? 0)), text })
   }
   add('energy', '', (v) => fmt.energy(v))
-  add('protein', t('nutrient.protein').slice(0, 1), (v) => `${fmt.num(v, 0)} g`)
-  add('carbohydrate', t('nutrient.carbohydrate').slice(0, 1), (v) => `${fmt.num(v, 0)} g`)
-  add('fat', t('nutrient.fat').slice(0, 1), (v) => `${fmt.num(v, 0)} g`)
+  add('protein', t('macro.p'), (v) => `${fmt.num(v, 0)} g`)
+  add('carbohydrate', t('macro.c'), (v) => `${fmt.num(v, 0)} g`)
+  add('fat', t('macro.f'), (v) => `${fmt.num(v, 0)} g`)
   if (!items.length) return null
   return (
     <p className="add-left small" aria-live="polite" data-tour="add-left">

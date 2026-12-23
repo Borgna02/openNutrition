@@ -351,6 +351,18 @@ export async function recentFoods(db: Db, userId: string, limit = 20) {
     return f ? [{ ...foodDto(f), last: { amount: Number(r.amount), unit: r.unit, mealSlot: r.meal_slot } }] : []
   })
 }
+
+/** Adds the portion this person last logged to the foods they have eaten before, so a search hit can be repeated in one tap. */
+export async function withLastPortion<F extends { id: string }>(db: Db, userId: string, list: F[]): Promise<(F & { last?: { amount: number; unit: string; mealSlot: string } })[]> {
+  if (!list.length) return list
+  const rows = await db
+    .selectDistinctOn([diaryEntries.foodId], { foodId: diaryEntries.foodId, amount: diaryEntries.amount, unit: diaryEntries.unit, mealSlot: diaryEntries.mealSlot })
+    .from(diaryEntries)
+    .where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.foodId, list.map((f) => f.id))))
+    .orderBy(diaryEntries.foodId, desc(diaryEntries.createdAt))
+  const byId = new Map(rows.map((r) => [r.foodId, { amount: Number(r.amount), unit: r.unit, mealSlot: r.mealSlot }]))
+  return list.map((f) => (byId.has(f.id) ? { ...f, last: byId.get(f.id) } : f))
+}
 /** How far back "Most often" counts. */
 export const FREQUENT_DAYS = 90
 

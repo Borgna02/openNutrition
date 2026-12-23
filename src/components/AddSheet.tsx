@@ -5,7 +5,7 @@ import { unitWord } from '@/components/units'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useState } from 'react'
 import Icon from './Icon'
-import { copiedToast, type Copied } from './copied'
+import { undoToast, type Logged } from './undo'
 import { useApp } from './AppProvider'
 import { DrinkSheet, quickWater } from './DrinkSheet'
 import { FoodSheet, logLast, sheetFoodFromFood, type SheetFood } from './FoodSheet'
@@ -51,19 +51,19 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
   const prevCount = prev.data?.meals.reduce((a, x) => a + x.entries.length, 0) ?? 0
   async function logMeal({ id, name, totals }: { id: string; name: string; totals: Totals }) {
     try {
-      await api(`/api/v1/saved-meals/${id}/log`, { hint: { name, nutrients: totals.totals }, body: { date: d, mealSlot: m } })
+      const r = await api<Logged>(`/api/v1/saved-meals/${id}/log`, { hint: { name, nutrients: totals.totals }, body: { date: d, mealSlot: m } })
       invalidate('/api/v1/diary/', '/api/v1/analytics/', '/api/v1/foods/recent', '/api/v1/foods/frequent')
-      toast(t('add.logged', { name }))
+      undoToast([r], t('add.logged', { name }), t)
     } catch (e) {
       toast(errorText(e, t), true)
     }
   }
   async function repeatYesterday() {
     try {
-      const r = await api<Copied>('/api/v1/diary/copy', { body: { fromDate: addDays(d, -1), toDate: d } })
+      const r = await api<Logged>('/api/v1/diary/copy', { body: { fromDate: addDays(d, -1), toDate: d } })
       invalidate('/api/v1/diary/', '/api/v1/analytics/')
       onClose()
-      copiedToast([r], t('meal.copied', { n: r.entries?.length ?? 0 }), t)
+      undoToast([r], r.queued ? t('sync.pending') : t('meal.copied', { n: r.entries?.length ?? 0 }), t)
     } catch (e) {
       toast(errorText(e, t), true)
     }
@@ -152,7 +152,7 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
             <div className="sec-t !mt-0"><span className="h-ic"><Icon name="history" />{t('track.again')}</span></div>
             <section className="sect-b mb-4">
               {recent.data.items.slice(0, 4).map((f) => (
-                <FoodRow key={f.id} food={f} onClick={() => { onClose(); setFood(sheetFoodFromFood(f)) }} onQuick={() => void logLast(f, d, m, t).catch((e) => toast(errorText(e, t), true))} />
+                <FoodRow key={f.id} food={f} onClick={() => { onClose(); setFood(sheetFoodFromFood(f)) }} onQuick={() => void logLast(f, d, m, t, user.locale).catch((e) => toast(errorText(e, t), true))} />
               ))}
             </section>
           </>

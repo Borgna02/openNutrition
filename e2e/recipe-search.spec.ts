@@ -83,7 +83,7 @@ test('tags filter the lists, a saved meal is renamed, and both work in the edito
   await expect(page.getByText('Lnch')).toBeVisible()
   await expect(page.getByRole('group', { name: 'Filter by tag' })).toHaveCount(0)
   await expect(page.getByRole('searchbox', { name: 'Search your meals' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByRole('button', { name: /^Lnch/ }).click()
   const sheet = page.getByRole('dialog')
   await sheet.locator('#sm-name').fill('Lunch box')
   await sheet.getByRole('button', { name: 'Quick', exact: true }).click()
