@@ -101,7 +101,7 @@ export async function logLast(f: Food, date: string, mealSlot: string, t: T, loc
     nutrients = undefined
   }
   const r = await api<Logged>('/api/v1/diary/entries', { hint: { name: f.name, nutrients }, body: { date, mealSlot, foodId: f.id, amount: f.last.amount, unit: f.last.unit, sourceKind: 'recent' } })
-  invalidate('/api/v1/diary/', '/api/v1/foods/recent', '/api/v1/foods/frequent', '/api/v1/analytics/')
+  invalidate('/api/v1/diary/', '/api/v1/foods/recent', '/api/v1/foods/frequent', '/api/v1/favourites', '/api/v1/analytics/')
   undoToast([r], t('add.logged', { name: foodName(f, locale) }), t)
 }
 
@@ -244,7 +244,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
           },
         })
       }
-      invalidate('/api/v1/diary/', '/api/v1/foods/recent', '/api/v1/foods/frequent', '/api/v1/analytics/')
+      invalidate('/api/v1/diary/', '/api/v1/foods/recent', '/api/v1/foods/frequent', '/api/v1/favourites', '/api/v1/analytics/')
       if (made) undoToast([made], t('add.logged', { name: localName(food.names, user.locale) ?? food.name }), t)
       else toast(t('common.saved'))
       onLogged?.()

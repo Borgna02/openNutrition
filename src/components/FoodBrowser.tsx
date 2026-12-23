@@ -174,7 +174,7 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
               onQuick={(f) => void logLast(f, date, meal, t, user.locale).catch((e) => toast(errorText(e, t), true))}
             />
           )}
-          {view === 'favourites' && <FoodList path="/api/v1/favourites" favIds={favIds} empty={t('add.noFavourites')} icon="star" onPick={(f) => pick(f, 'favourite')} pickedIds={pickedIds} />}
+          {view === 'favourites' && <FoodList path="/api/v1/favourites" favIds={favIds} empty={t('add.noFavourites')} icon="star" onPick={(f) => pick(f, 'favourite')} pickedIds={pickedIds} onQuick={(f) => void logLast(f, date, meal, t, user.locale).catch((e) => toast(errorText(e, t), true))} />}
           {view === 'mine' && <FoodList path="/api/v1/foods?mine=true&pageSize=50" favIds={favIds} empty={t('foods.noMine')} icon="plusCircle" onPick={(f) => pick(f, 'search')} action={<Link href="/contribute" className="btn tinted sm">{t('foods.addProduct')}</Link>} />}
           {view === 'recipes' && <Recipes date={date} meal={meal} onPick={(food) => setSelected({ food, kind: 'recipe' })} />}
           {view === 'meals' && <SavedMeals date={date} meal={meal} />}

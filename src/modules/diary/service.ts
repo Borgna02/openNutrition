@@ -422,7 +422,7 @@ export async function listFavourites(db: Db, userId: string) {
     .innerJoin(foods, eq(foods.id, favouriteFoods.foodId))
     .where(eq(favouriteFoods.userId, userId))
     .orderBy(desc(favouriteFoods.createdAt))
-  return rows.map((r) => foodDto(r.food))
+  return withLastPortion(db, userId, rows.map((r) => foodDto(r.food)))
 }
 
 // ---------------------------------------------------------------- saved meals --

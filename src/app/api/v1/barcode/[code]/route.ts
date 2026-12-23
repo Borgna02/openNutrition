@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { withLastPortion } from '@/modules/diary/service'
 import { foodDto, lookupBarcode } from '@/modules/foods/service'
 import { withUser, type Params } from '@/server/api'
 import { json, limit, query, route } from '@/server/http'
@@ -14,7 +15,7 @@ export const GET = route<Params<{ code: string }>>(async (req, { params }) => {
   const r = await lookupBarcode(db, user.id, code, format)
   switch (r.status) {
     case 'found':
-      return json({ status: 'found', origin: r.origin, provider: r.provider ?? null, food: foodDto(r.food) })
+      return json({ status: 'found', origin: r.origin, provider: r.provider ?? null, food: (await withLastPortion(db, user.id, [foodDto(r.food)]))[0] })
     case 'found_transient':
       return json({ status: 'found_transient', provider: r.provider, food: { id: null, ...r.food } })
     case 'not_found':

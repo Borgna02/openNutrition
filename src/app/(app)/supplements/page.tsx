@@ -306,6 +306,12 @@ function FindSheet({ open, onClose, onOpen }: { open: boolean; onClose: () => vo
   return (
     <Sheet open={open} onClose={onClose} title={t('supp.find')} full>
       <input className="field on2 mb-3" type="search" enterKeyHint="search" autoFocus value={q} onChange={(e) => { setQ(e.target.value); setDsld(null) }} placeholder={t('supp.searchPlaceholder')} aria-label={t('supp.searchPlaceholder')} />
+      <section className="sect-b mb-3">
+        <Link href={`/supplements/new${q.trim() ? `?name=${encodeURIComponent(q.trim())}` : ''}`} className="lrow tap acc">
+          <span className="lrow-i"><Icon name="plus" /></span>
+          <span className="lrow-m"><span className="lrow-t">{t('supp.addOwn')}</span><span className="lrow-s">{t('supp.addOwnHint')}</span></span>
+        </Link>
+      </section>
       {r.data && r.data.items.length > 0 && (
         <section className="sect-b mb-3">
           {r.data.items.map((s) => (
@@ -331,7 +337,6 @@ function FindSheet({ open, onClose, onOpen }: { open: boolean; onClose: () => vo
           ))}
         </section>
       )}
-      <Link href="/supplements/new" className="btn plain sm !w-full"><Icon name="pencil" /> {t('supp.addOwn')}</Link>
     </Sheet>
   )
 }
