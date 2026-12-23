@@ -99,7 +99,15 @@ export default function WelcomePage() {
   const weightKg = weight === null ? null : imperial ? weight / 2.2046226218 : weight
   const heightCm = height === null ? null : imperial ? height * 2.54 : height
   const year = new Date().getFullYear()
-  const bodyOk = restingOk && !!sex && !!birthYear && birthYear > year - 100 && birthYear < year - 12 && !!heightCm && heightCm > 100 && heightCm < 250 && !!weightKg && weightKg > 30 && weightKg < 300
+  const yearOk = !!birthYear && birthYear > year - 100 && birthYear < year - 12
+  const heightOk = !!heightCm && heightCm > 100 && heightCm < 250
+  const weightOk = !!weightKg && weightKg > 30 && weightKg < 300
+  const bodyOk = restingOk && !!sex && yearOk && heightOk && weightOk
+  // all three typed and Next still grey: say which number looks wrong, not while the first digits go in
+  const oddBody =
+    birthYear !== null && height !== null && weight !== null
+      ? [!yearOk && t('welcome.birthYear'), !heightOk && t('welcome.height'), !weightOk && t('welcome.weight')].filter(Boolean).join(', ')
+      : ''
   const suggestion = goal && bodyOk && everyday ? suggestTargets({ goal, pace, sex: sex!, calcAs: sex === 'other' && calcAs !== 'avg' ? calcAs : undefined, birthYear: birthYear!, heightCm: heightCm!, weightKg: weightKg!, everyday, trainingDays, restingKcal: resting ?? undefined }, year) : null
   const final = suggestion ? { energy: suggestion.energy, protein: suggestion.protein, carbohydrate: suggestion.carbohydrate, fat: suggestion.fat, fibre: suggestion.fibre, water: suggestion.water, ...edits } : null
 
@@ -197,6 +205,11 @@ export default function WelcomePage() {
     } finally {
       setBusy(false)
     }
+  }
+
+  function leave(to: string) {
+    if (!fromSettings) markSetupDone()
+    router.replace(to)
   }
 
   const canNext: Record<Step, boolean> = {
@@ -301,6 +314,7 @@ export default function WelcomePage() {
               {imperial ? <FeetInches label={t('welcome.height')} value={height} onChange={setHeight} /> : <BigNum label={t('welcome.height')} unit="cm" value={height} onChange={setHeight} placeholder="178" />}
               <BigNum label={t('welcome.weight')} unit={fmt.weightUnit} value={weight} onChange={setWeight} placeholder={imperial ? '170' : '78'} />
             </div>
+            {oddBody && <p className="small miss" role="status">{t('welcome.body.check', { fields: oddBody })}</p>}
             <details className="fold stagger" style={{ '--i': 2 } as React.CSSProperties} open={resting !== null}>
               <summary>{t('welcome.resting')}</summary>
               <div className="wz-nums mt-2">
@@ -473,7 +487,14 @@ export default function WelcomePage() {
         {step === 'done' ? (
           <>
             {/* a first setup done: Today offers the app tour once (lib/client/tour.ts) */}
-            <button className="btn primary" onClick={() => { if (!fromSettings) markSetupDone(); router.replace('/') }}>{t('welcome.start')}</button>
+            {fromSettings ? (
+              <button className="btn primary" onClick={() => leave('/')}>{t('common.done')}</button>
+            ) : (
+              <>
+                <button className="btn primary" onClick={() => leave('/add')}>{t('welcome.firstMeal')}</button>
+                <button className="btn plain mt-1" onClick={() => leave('/')}>{t('welcome.start')}</button>
+              </>
+            )}
             <button className="btn plain mt-1" onClick={() => router.replace('/settings/import')}>{t('welcome.import')}</button>
           </>
         ) : step === 'supps' ? (

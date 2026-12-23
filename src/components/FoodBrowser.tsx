@@ -156,7 +156,6 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
             <Segmented value={view} onChange={setView} options={views.map((v) => ({ value: v.value, label: <span className="text-[0.8125rem]">{v.label}</span> }))} />
           </div>
           {view === 'categories' && <Categories onPick={setCategory} />}
-          {view === 'recent' && <Tip id="swipe-food" icon="plus">{t('tip.swipeFood')}</Tip>}
           {view === 'recent' && (
             <div className="chips mb-2" role="group" aria-label={t('add.order')}>
               <button type="button" className={'chip' + (often ? '' : ' on')} aria-pressed={!often} onClick={() => setOften(false)}>{t('add.order.latest')}</button>
@@ -168,6 +167,18 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
               key={often ? 'often' : 'latest'}
               path={often ? `/api/v1/foods/frequent?today=${localISO()}${mode === 'log' && meal !== 'drinks' ? `&meal=${meal}` : ''}` : '/api/v1/foods/recent'}
               favIds={favIds}
+              tip={<Tip id="swipe-food" icon="plus">{t('tip.swipeFood')}</Tip>}
+              action={
+                // nothing eaten yet: everyday foods to tap instead of an empty page
+                often ? undefined : (
+                  <>
+                    <p className="small muted mb-3">{t('add.startersHint')}</p>
+                    <div className="chips !flex-wrap justify-center">
+                      {t('add.starters').split(', ').map((w) => <button key={w} type="button" className="chip" onClick={() => setQ(w)}>{w}</button>)}
+                    </div>
+                  </>
+                )
+              }
               empty={often ? t(mode === 'log' ? 'add.noFrequentMeal' : 'add.noFrequent') : t('add.noRecent')}
               icon={often ? 'chartLine' : 'history'}
               onPick={(f) => pick(f, 'recent')}
@@ -397,7 +408,7 @@ function MoreFoods({ path, last, onMore, onPick, onQuick, pickedIds, showDensity
   )
 }
 
-function FoodList({ path, empty, icon, onPick, onQuick, action, favIds, pickedIds }: { path: string; empty: string; icon: string; onPick: (f: Food) => void; onQuick?: (f: Food) => void; action?: React.ReactNode; favIds?: Set<string>; pickedIds?: Set<string> | null }) {
+function FoodList({ path, empty, icon, onPick, onQuick, action, tip, favIds, pickedIds }: { path: string; tip?: React.ReactNode; empty: string; icon: string; onPick: (f: Food) => void; onQuick?: (f: Food) => void; action?: React.ReactNode; favIds?: Set<string>; pickedIds?: Set<string> | null }) {
   const { t } = useApp()
   async function toggleFav(f: Food) {
     const on = !favIds?.has(f.id)
@@ -415,6 +426,8 @@ function FoodList({ path, empty, icon, onPick, onQuick, action, favIds, pickedId
   if (!r.data.items.length) return <Empty icon={icon} title={empty} action={action} />
   // swipe: toward the end logs it again (recent foods), toward the start (un)marks a favourite
   return (
+    <>
+    {tip}
     <section className="sect-b">
       {r.data.items.map((f, idx) => (
         <SwipeRow
@@ -432,6 +445,7 @@ function FoodList({ path, empty, icon, onPick, onQuick, action, favIds, pickedId
         </SwipeRow>
       ))}
     </section>
+    </>
   )
 }
 

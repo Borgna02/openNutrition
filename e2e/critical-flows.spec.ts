@@ -177,6 +177,9 @@ test('8. setup survey fills targets, meals and the supplement stack', async ({ b
   await p.getByRole('radio', { name: 'cm · kg' }).click()
   await expect(p.getByLabel('Height')).toHaveValue('180')
   await expect(p.getByLabel('Weight')).toHaveValue('79.8')
+  // a slip of the finger is named, not just a grey button
+  await p.getByLabel('Height').fill('18')
+  await expect(p.getByText('Check this again: Height')).toBeVisible()
   await p.getByLabel('Height').fill('180')
   await p.getByLabel('Weight').fill('80')
   await p.getByRole('button', { name: 'Continue' }).click()
@@ -191,7 +194,7 @@ test('8. setup survey fills targets, meals and the supplement stack', async ({ b
   await p.getByRole('button', { name: 'Creatine' }).click()
   await p.getByRole('button', { name: 'Finish setup' }).click()
   await expect(p.getByText("You're all set")).toBeVisible()
-  await p.getByRole('button', { name: 'Start tracking' }).click()
+  await p.getByRole('button', { name: 'Look around first' }).click()
   await expect(p.locator('.ov-stat').nth(0)).toContainText('/2,550')
   await expect(p.locator('.ov-stat').nth(1)).toContainText('/160')
   await expect(p.locator('section[aria-label="Pre-workout"]')).toBeVisible()

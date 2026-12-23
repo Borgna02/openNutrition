@@ -35,7 +35,7 @@ test.describe('app tour', () => {
     await page.getByRole('button', { name: 'Skip the targets' }).click()
     await page.getByRole('button', { name: 'Continue' }).click()
     await page.getByRole('button', { name: 'Finish setup' }).click()
-    await page.getByRole('button', { name: 'Start tracking' }).click()
+    await page.getByRole('button', { name: 'Look around first' }).click()
 
     const offer = page.getByRole('dialog', { name: 'Want a 1-minute tour?' })
     await expect(offer).toBeVisible()
