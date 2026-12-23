@@ -115,6 +115,12 @@ describe('stack, schedule and intake history', () => {
     expect(tue.json.items.find((i: { id: string }) => i.id === stackId).today.doses).toEqual([])
     const mon = await call(stack, 'GET', '/api/v1/stack?date=2026-10-05', { cookie: alice.cookie })
     expect(mon.json.items.find((i: { id: string }) => i.id === stackId).today.doses).toHaveLength(1)
+    // without a time nothing is due, but the number of servings stays (#124)
+    await call(patchStack, 'PATCH', '/x', { cookie: alice.cookie, params: { id: stackId }, body: { schedule: { times: [], days: [], servings: 2 } } })
+    const none = (await call(stack, 'GET', `/api/v1/stack?date=${D}`, { cookie: alice.cookie })).json.items.find((i: { id: string }) => i.id === stackId)
+    expect(none.today.doses).toEqual([])
+    expect(none.schedule.servings).toBe(2)
+    await call(patchStack, 'PATCH', '/x', { cookie: alice.cookie, params: { id: stackId }, body: { schedule: { times: ['08:00'], days: [1], servings: 1 } } })
   })
   it('lists history and isolates users', async () => {
     const r = await call(intakes, 'GET', `/api/v1/intakes?from=${D}&to=${D}`, { cookie: alice.cookie })

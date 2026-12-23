@@ -401,7 +401,8 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
 
   async function saveStack() {
     setBusy(true)
-    const schedule = times.length ? { times: [...times].sort(), days, servings: servings ?? 1 } : null
+    // two capsules stay two capsules, with or without a time (#124)
+    const schedule = times.length || (servings ?? 1) !== 1 ? { times: [...times].sort(), days, servings: servings ?? 1 } : null
     try {
       if (item) await api(`/api/v1/stack/${item.id}`, { method: 'PATCH', body: { schedule, countsTowardTotals: counts, favourite: fav } })
       else await api('/api/v1/stack', { body: { supplementId: s.id, schedule, countsTowardTotals: counts, favourite: fav } })
