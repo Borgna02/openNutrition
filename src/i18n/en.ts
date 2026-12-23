@@ -1146,7 +1146,7 @@ const en = {
   'checkin.notYet': 'Not enough data yet',
   'checkin.missing': '{days} more fully logged days and {weighIns} more weigh-ins, then we can do the maths.',
   'checkin.missingWait': "You have logged enough. The first estimate needs about {n} more days of that, so one odd week does not decide it.",
-  'checkin.how': 'How it works: what you eat, against how your weight trend moves, tells us what you really burn. No guessing from formulas once your own data is in. Days with gaps do not count, so a lazy Sunday does not skew anything.',
+  'checkin.how': 'How it works: what you eat, against how your weight trend moves, tells us what you really burn. No guessing from formulas once your own data is in. Days with gaps do not count, so a lazy Sunday does not skew anything. A fast of 24 hours or more that you recorded counts, even with nothing eaten.',
   'checkin.expenditure': 'What you burn',
   'checkin.perDay': 'a day',
   'checkin.confidence': 'Confidence: {level}. We started from a guess of {prior}.',

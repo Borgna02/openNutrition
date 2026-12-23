@@ -1151,7 +1151,7 @@ const zh: Record<MessageKey, string> = {
   'checkin.notYet': '数据还不够',
   'checkin.missing': '再记录 {days} 个完整记录日、{weighIns} 次称重，就能开始计算了。',
   'checkin.missingWait': "记录已经足够。再这样坚持约 {n} 天就会有第一次估算，免得某一周的异常左右结果。",
-  'checkin.how': '原理：把你的摄入和体重趋势的变化对比，就能知道你真实的消耗。有了自己的数据后就不用公式估算。有缺漏的日子不计入，所以某个懒散的周日不会影响结果。',
+  'checkin.how': '原理：把你的摄入和体重趋势的变化对比，就能知道你真实的消耗。有了自己的数据后就不用公式估算。有缺漏的日子不计入，所以某个懒散的周日不会影响结果。你记录的 24 小时或更长的断食也会计入，即使什么都没吃。',
   'checkin.expenditure': '你的消耗',
   'checkin.perDay': '每天',
   'checkin.confidence': '置信度：{level}。初始估算值取自 {prior}。',

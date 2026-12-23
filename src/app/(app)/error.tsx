@@ -29,6 +29,8 @@ export default function ScreenError({ error, reset }: { error: Error; reset: () 
       </div>
       <b style={{ fontSize: '1.25rem' }}>{t(offline ? 'error.screen.offlineTitle' : 'error.screen.title')}</b>
       <div className="small" style={{ maxWidth: 300, margin: '6px auto 0' }}>{t(offline ? 'error.screen.offlineBody' : 'error.screen.body')}</div>
+      {/* for a screenshot in a bug report; nothing is sent anywhere */}
+      {!offline && error.message && <div className="small dim" style={{ maxWidth: 300, margin: '10px auto 0', overflowWrap: 'anywhere' }}>{error.message.slice(0, 160)}</div>}
       <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 18 }}>
         <button className="btn sm" onClick={() => (offline ? reset() : window.location.reload())}>
           <Icon name="repeat" /> {t('common.retry')}

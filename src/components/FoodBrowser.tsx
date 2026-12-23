@@ -293,6 +293,7 @@ function SearchResults({ q, category, byProtein, onPick, pickedIds, mode, date, 
     setOnlineError(null)
     try {
       const r = await api<{ items: Food[] }>('/api/v1/foods/external-search', { body: { provider, q, inCountry } })
+      if (!Array.isArray(r?.items)) throw new ApiError(502, 'bad_answer', 'Unexpected answer from the server')
       setOnline({ provider, items: r.items, country: inCountry ? countryName : null })
     } catch (e) {
       setOnlineError(e as ApiError)

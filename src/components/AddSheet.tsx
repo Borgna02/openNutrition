@@ -5,6 +5,7 @@ import { unitWord } from '@/components/units'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useState } from 'react'
 import Icon from './Icon'
+import { copiedToast, type Copied } from './copied'
 import { useApp } from './AppProvider'
 import { DrinkSheet, quickWater } from './DrinkSheet'
 import { FoodSheet, logLast, sheetFoodFromFood, type SheetFood } from './FoodSheet'
@@ -59,10 +60,10 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
   }
   async function repeatYesterday() {
     try {
-      const r = await api<{ entries?: unknown[]; queued?: boolean }>('/api/v1/diary/copy', { body: { fromDate: addDays(d, -1), toDate: d } })
+      const r = await api<Copied>('/api/v1/diary/copy', { body: { fromDate: addDays(d, -1), toDate: d } })
       invalidate('/api/v1/diary/', '/api/v1/analytics/')
       onClose()
-      toast(r.queued ? t('sync.pending') : t('meal.copied', { n: r.entries?.length ?? 0 }))
+      copiedToast([r], t('meal.copied', { n: r.entries?.length ?? 0 }), t)
     } catch (e) {
       toast(errorText(e, t), true)
     }

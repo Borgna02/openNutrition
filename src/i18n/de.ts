@@ -1147,7 +1147,7 @@ const de: Record<MessageKey, string> = {
   'checkin.notYet': 'Noch zu wenig Daten',
   'checkin.missing': 'Noch {days} vollständig erfasste Tage und {weighIns} Wägungen, dann können wir rechnen.',
   'checkin.missingWait': "Du hast genug erfasst. Die erste Schätzung braucht noch etwa {n} solche Tage, damit nicht eine komische Woche alles entscheidet.",
-  'checkin.how': 'So funktioniert es: Was du isst, verglichen mit deinem Gewichtstrend, zeigt, was du wirklich verbrauchst. Sobald deine eigenen Daten da sind, raten wir nicht mehr mit Formeln. Tage mit Lücken zählen nicht, ein fauler Sonntag verfälscht also nichts.',
+  'checkin.how': 'So funktioniert es: Was du isst, verglichen mit deinem Gewichtstrend, zeigt, was du wirklich verbrauchst. Sobald deine eigenen Daten da sind, raten wir nicht mehr mit Formeln. Tage mit Lücken zählen nicht, ein fauler Sonntag verfälscht also nichts. Ein eingetragenes Fasten ab 24 Stunden zählt mit, auch wenn du nichts gegessen hast.',
   'checkin.expenditure': 'Was du verbrauchst',
   'checkin.perDay': 'pro Tag',
   'checkin.confidence': 'Sicherheit: {level}. Gestartet sind wir mit einer Schätzung von {prior}.',

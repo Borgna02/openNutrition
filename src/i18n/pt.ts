@@ -1147,7 +1147,7 @@ const pt: Record<MessageKey, string> = {
   'checkin.notYet': 'Ainda não há dados suficientes',
   'checkin.missing': 'Mais {days} dias registados por completo e {weighIns} pesagens, e já podemos fazer as contas.',
   'checkin.missingWait': "Já registaste o suficiente. A primeira estimativa precisa de mais uns {n} dias assim, para uma semana estranha não decidir tudo.",
-  'checkin.how': 'Como funciona: o que comes, comparado com a tendência do teu peso, mostra quanto gastas de verdade. Acabam-se as adivinhas por fórmula assim que há dados teus. Dias com falhas não contam, por isso um domingo preguiçoso não estraga nada.',
+  'checkin.how': 'Como funciona: o que comes, comparado com a tendência do teu peso, mostra quanto gastas de verdade. Acabam-se as adivinhas por fórmula assim que há dados teus. Dias com falhas não contam, por isso um domingo preguiçoso não estraga nada. Um jejum registado de 24 horas ou mais conta, mesmo sem comeres nada.',
   'checkin.expenditure': 'O que gastas',
   'checkin.perDay': 'por dia',
   'checkin.confidence': 'Fiabilidade: {level}. Começámos com uma estimativa de {prior}.',

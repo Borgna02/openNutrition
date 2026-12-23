@@ -4,6 +4,7 @@ import { GET as state, POST as decide } from '@/app/api/v1/checkin/route'
 import { POST as add } from '@/app/api/v1/diary/entries/route'
 import { POST as weigh } from '@/app/api/v1/body-weights/route'
 import { GET as getTargets, PUT as putTargets } from '@/app/api/v1/me/targets/route'
+import { POST as fast } from '@/app/api/v1/fasts/route'
 import { PATCH as patchMe } from '@/app/api/v1/me/route'
 import { eq } from 'drizzle-orm'
 import { checkIns } from '@/db/schema'
@@ -38,6 +39,25 @@ describe('weekly check-in', () => {
     const r = await call(state, 'GET', `/x?date=${TODAY}`, { cookie: bo.cookie })
     expect(r.json).toMatchObject({ ready: false, missing: { completeDays: 0, weighIns: 0 } })
     expect(r.json.missing.waitDays).toBeGreaterThan(0)
+  })
+
+  it('counts a recorded day of fasting as nothing eaten, and still skips a day somebody forgot', async () => {
+    const run = async (name: string, recorded: boolean) => {
+      const who = await signUp(name)
+      await call(patchMe, 'PATCH', '/x', { cookie: who.cookie, body: { settings: { timezone: 'UTC' } } })
+      for (let n = 28; n >= 1; n--) {
+        await call(weigh, 'POST', '/x', { cookie: who.cookie, body: { date: day(n), weightKg: 80 } })
+        // nothing eaten every seventh day
+        if (n % 7 !== 3) await call(add, 'POST', '/x', { cookie: who.cookie, body: { date: day(n), mealSlot: 'lunch', custom: { name: 'Food', nutrients: { energy: 2100 } }, amount: 1, unit: 'serving', sourceKind: 'custom' } })
+        else if (recorded) expect((await call(fast, 'POST', '/x', { cookie: who.cookie, body: { startedAt: day(n + 1) + 'T20:00:00Z', endedAt: day(n - 1) + 'T08:00:00Z', goalHours: 36 } })).status).toBe(201)
+      }
+      return (await call(state, 'GET', `/x?date=${TODAY}`, { cookie: who.cookie })).json.estimate
+    }
+    const forgot = await run('forgot', false)
+    const fasted = await run('fasted', true)
+    expect(forgot.basis).toMatchObject({ completeDays: 18, meanIntake: 2100 })
+    expect(fasted.basis).toMatchObject({ completeDays: 21, meanIntake: 1800 })
+    expect(fasted.tdee).toBeLessThan(forgot.tdee)
   })
 
   it('finds a higher burn than the guess when eating 2000 kcal still loses 0.7 kg a week, and proposes more food', async () => {

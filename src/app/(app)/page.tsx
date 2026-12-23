@@ -10,6 +10,7 @@ import { FoodSheet, lastPortion, logLast, sheetFoodFromEntry, sheetFoodFromFood 
 import { defaultMeal } from '@/components/AddSheet'
 import { whatFits } from '@/lib/client/suggest'
 import { nutrientsFor } from '@/lib/nutrients/calc'
+import { copiedToast, type Copied } from '@/components/copied'
 import Icon from '@/components/Icon'
 import { ActivityRings } from '@/components/ActivityRings'
 import { DrinkSheet, quickWater } from '@/components/DrinkSheet'
@@ -212,19 +213,9 @@ export default function TodayPage() {
 
   async function copyFrom(fromDate: string, fromMeal?: string, toMeal?: string) {
     try {
-      const r = await api<{ entries?: { id: string }[]; queued?: boolean }>('/api/v1/diary/copy', { body: { fromDate, toDate: date, fromMeal, toMeal } })
+      const r = await api<Copied>('/api/v1/diary/copy', { body: { fromDate, toDate: date, fromMeal, toMeal } })
       invalidate('/api/v1/diary/', '/api/v1/analytics/')
-      const copied = r.entries ?? []
-      // a copy landed in the wrong meal or by accident: one tap takes it all back
-      const undoCopy = async () => {
-        try {
-          await Promise.all(copied.map((e) => api(`/api/v1/diary/entries/${e.id}`, { method: 'DELETE' })))
-          invalidate('/api/v1/diary/', '/api/v1/analytics/')
-        } catch (err) {
-          toast(errorText(err, t), true)
-        }
-      }
-      toast(r.queued ? t('sync.pending') : t('meal.copied', { n: copied.length }), false, copied.length ? { label: t('common.undo'), run: () => void undoCopy() } : undefined)
+      copiedToast([r], t('meal.copied', { n: r.entries?.length ?? 0 }), t)
     } catch (e) {
       toast(errorText(e, t), true)
     }
@@ -916,9 +907,10 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
             onClick={async () => {
               setCopying(true)
               try {
-                for (const d of targets) await api('/api/v1/diary/copy', { body: { fromDate: date, toDate: d, fromMeal: meal.id, toMeal: meal.id } })
+                const done: Copied[] = []
+                for (const d of targets) done.push(await api<Copied>('/api/v1/diary/copy', { body: { fromDate: date, toDate: d, fromMeal: meal.id, toMeal: meal.id } }))
                 invalidate('/api/v1/diary/', '/api/v1/analytics/')
-                toast(t('meal.copiedTo', { n: targets.length }))
+                copiedToast(done, t('meal.copiedTo', { n: targets.length }), t)
                 setTargets([])
                 onClose()
               } catch (e) {

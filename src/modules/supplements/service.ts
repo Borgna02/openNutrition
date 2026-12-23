@@ -192,7 +192,8 @@ export const stackSchema = z.object({
   countsTowardTotals: z.boolean().default(true),
   notes: z.string().max(500).nullish(),
 })
-export const stackUpdateSchema = stackSchema.omit({ supplementId: true }).partial().extend({ active: z.boolean().optional() })
+/** Only what is sent changes. The two switches are spelled out: a default survives partial() and would reset them (#164). */
+export const stackUpdateSchema = stackSchema.omit({ supplementId: true }).partial().extend({ favourite: z.boolean().optional(), countsTowardTotals: z.boolean().optional(), active: z.boolean().optional() })
 
 export async function addToStack(db: Db, user: User, input: z.infer<typeof stackSchema>) {
   await getSupplement(db, user.id, input.supplementId)

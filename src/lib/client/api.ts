@@ -94,12 +94,15 @@ async function send<T>(path: string, opts: Opts & { key?: string; timeout?: numb
   try {
     data = text ? JSON.parse(text) : null
   } catch {
-    data = null
+    // "all fine" without data we can read: something in between answered (a proxy, a login page)
+    if (res.ok) throw new ApiError(502, 'bad_answer', 'Unexpected answer from the server')
   }
   if (!res.ok) {
-    const err = (data as { error?: { code?: string; message?: string; details?: unknown } } | null)?.error
+    const err = (data as { error?: { code?: unknown; message?: string; details?: unknown } } | null)?.error
+    // a proxy's own error can carry a number there; the screens read a word
+    const word = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
     if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('on:unauthenticated'))
-    throw new ApiError(res.status, err?.code ?? (data as { status?: string } | null)?.status ?? 'http_' + res.status, err?.message ?? res.statusText, err?.details ?? data)
+    throw new ApiError(res.status, word(err?.code) ?? word((data as { status?: unknown } | null)?.status) ?? 'http_' + res.status, err?.message ?? res.statusText, err?.details ?? data)
   }
   return data as T
 }

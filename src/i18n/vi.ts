@@ -1109,7 +1109,7 @@ const vi: Record<MessageKey, string> = {
   'checkin.notYet': 'Chưa đủ dữ liệu',
   'checkin.missing': 'Cần thêm {days} ngày ghi đầy đủ và {weighIns} lần cân nữa là có thể tính được.',
   'checkin.missingWait': "Bạn đã ghi đủ. Ước tính đầu tiên cần thêm khoảng {n} ngày như vậy, để một tuần khác thường không quyết định tất cả.",
-  'checkin.how': 'Cách hoạt động: so sánh lượng bạn ăn với xu hướng cân nặng sẽ cho biết bạn thực sự đốt bao nhiêu. Khi đã có dữ liệu của chính bạn thì không còn phải đoán theo công thức. Những ngày ghi thiếu không được tính, nên một Chủ nhật lười ghi cũng không làm lệch kết quả.',
+  'checkin.how': 'Cách hoạt động: so sánh lượng bạn ăn với xu hướng cân nặng sẽ cho biết bạn thực sự đốt bao nhiêu. Khi đã có dữ liệu của chính bạn thì không còn phải đoán theo công thức. Những ngày ghi thiếu không được tính, nên một Chủ nhật lười ghi cũng không làm lệch kết quả. Lần nhịn ăn từ 24 giờ trở lên mà bạn đã ghi vẫn được tính, dù không ăn gì.',
   'checkin.expenditure': 'Lượng bạn đốt',
   'checkin.perDay': 'mỗi ngày',
   'checkin.confidence': 'Độ tin cậy: {level}. Ban đầu chúng tôi ước đoán {prior}.',

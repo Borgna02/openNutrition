@@ -1,16 +1,18 @@
 // The weekly check-in around the adaptive expenditure estimate: what you really burn (from what you
 // ate and how your trend weight moved), what that means for your targets, and a record of what you
 // decided. Nothing changes on its own: the person accepts, edits or skips.
-import { and, desc, eq, gte, lte, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, isNotNull, lt, lte, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { bodyWeights, checkIns, diaryEntries, type MacroTargets } from '@/db/schema'
+import { bodyWeights, checkIns, diaryEntries, fasts, type MacroTargets } from '@/db/schema'
 import { consecutiveDays, estimateExpenditure, KCAL_PER_KG, missingForEstimate, proposeTargets, READY_CONFIDENCE } from '@/lib/expenditure'
+import { dayIn, fastedDays } from '@/lib/fasting'
 import { paceKgPerWeek, suggestTargets } from '@/lib/targets'
 import { liftTrends, sessionKcal, strengthVerdict } from '@/lib/training'
 import { HttpError } from '@/server/http'
 import { training as openGymTraining } from '../integration/opengym'
 import type { User } from '@/server/session'
+import { zoneOf } from '../fasting/service'
 import { setTargets, targetHistory, targetsOn } from '../account/service'
 
 const LOOKBACK = 120 // days of history the estimate walks through
@@ -53,8 +55,9 @@ export function wantedPace(user: User, trendKg: number | null): { kgPerWeek: num
   return { kgPerWeek: kg, reached, ...pctOut }
 }
 
-/** Daily kcal for days that look completely logged, and every weigh-in, over the look-back window. */
-async function dailyData(db: Db, userId: string, from: string, to: string, targets: Awaited<ReturnType<typeof targetHistory>>) {
+/** Daily kcal for days that look completely logged or were fasted, and every weigh-in, over the look-back window. */
+async function dailyData(db: Db, user: User, from: string, to: string, targets: Awaited<ReturnType<typeof targetHistory>>) {
+  const userId = user.id
   const rows = (await db
     .select({
       date: diaryEntries.date,
@@ -69,12 +72,21 @@ async function dailyData(db: Db, userId: string, from: string, to: string, targe
     .select({ date: bodyWeights.date, kg: bodyWeights.weightKg })
     .from(bodyWeights)
     .where(and(eq(bodyWeights.userId, userId), gte(bodyWeights.date, from), lte(bodyWeights.date, to)))
+  // Only fasts the person recorded: the automatic ones are read out of a quiet diary, so a day
+  // somebody forgot to log would look like a fast.
+  const recorded = await db
+    .select({ startedAt: fasts.startedAt, endedAt: fasts.endedAt, goalHours: fasts.goalHours })
+    .from(fasts)
+    .where(and(eq(fasts.userId, userId), isNotNull(fasts.endedAt), gte(fasts.endedAt, new Date(from + 'T00:00:00Z')), lt(fasts.startedAt, new Date(addDays(to, 2) + 'T00:00:00Z'))))
+  const fasted = fastedDays(recorded.map((f) => ({ start: f.startedAt.getTime(), end: f.endedAt!.getTime(), goalHours: f.goalHours })), dayIn(zoneOf(user.settings), user.settings.dayStartHour))
   const by = new Map<string, { intake?: number; weightKg?: number }>()
+  for (const d of fasted) if (d >= from && d <= to) by.set(d, { intake: 0 })
   for (const r of rows) {
-    // a day counts when nothing in it is unknown and it is not obviously half logged
+    // a day counts when nothing in it is unknown and it is not obviously half logged, unless a long fast explains the little there is
     const goal = targetsOn(targets, r.date)?.energy
     const kcal = Number(r.kcal)
-    if (r.unknown === 0 && kcal >= Math.max(800, goal ? 0.4 * goal : 0)) by.set(r.date, { intake: kcal })
+    if (r.unknown > 0) by.delete(r.date)
+    else if (fasted.has(r.date) || kcal >= Math.max(800, goal ? 0.4 * goal : 0)) by.set(r.date, { intake: kcal })
   }
   for (const w of weights) by.set(w.date, { ...by.get(w.date), weightKg: w.kg })
   return { by, firstWeight: weights.sort((a, b) => a.date.localeCompare(b.date))[0]?.kg ?? null }
@@ -99,7 +111,7 @@ export async function checkInState(db: Db, user: User, today: string) {
   const to = addDays(today, -1)
   const from = addDays(to, -(LOOKBACK - 1))
   const targets = await targetHistory(db, user.id)
-  const { by, firstWeight } = await dailyData(db, user.id, from, to, targets)
+  const { by, firstWeight } = await dailyData(db, user, from, to, targets)
   const days = consecutiveDays(from, to, by)
   const prior = priorFor(user, firstWeight, targets[0]?.targets.energy)
   const est = estimateExpenditure(days, prior)

@@ -1147,7 +1147,7 @@ const it: Record<MessageKey, string> = {
   'checkin.notYet': 'Ancora pochi dati',
   'checkin.missing': 'Ancora {days} giorni registrati completamente e {weighIns} pesate, poi possiamo fare i conti.',
   'checkin.missingWait': "Hai registrato abbastanza. Per la prima stima servono ancora circa {n} giorni così, perché una settimana strana non decida tutto.",
-  'checkin.how': "Come funziona: quello che mangi, confrontato con l'andamento del tuo peso, ci dice quanto bruci davvero. Niente più stime da formule appena ci sono i tuoi dati. I giorni con buchi non contano, quindi una domenica pigra non falsa niente.",
+  'checkin.how': "Come funziona: quello che mangi, confrontato con l'andamento del tuo peso, ci dice quanto bruci davvero. Niente più stime da formule appena ci sono i tuoi dati. I giorni con buchi non contano, quindi una domenica pigra non falsa niente. Un digiuno registrato di 24 ore o più conta, anche se non hai mangiato nulla.",
   'checkin.expenditure': 'Quanto bruci',
   'checkin.perDay': 'al giorno',
   'checkin.confidence': 'Affidabilità: {level}. Siamo partiti da una stima di {prior}.',

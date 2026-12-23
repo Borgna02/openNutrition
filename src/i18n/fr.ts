@@ -1147,7 +1147,7 @@ const fr: Record<MessageKey, string> = {
   'checkin.notYet': 'Pas encore assez de données',
   'checkin.missing': 'Encore {days} jours entièrement enregistrés et {weighIns} pesées, et on peut faire le calcul.',
   'checkin.missingWait': "Tu as assez enregistré. La première estimation demande encore environ {n} jours comme ça, pour qu’une semaine bizarre ne décide pas de tout.",
-  'checkin.how': "Comment ça marche : ce que tu manges, comparé à l'évolution de ta tendance de poids, montre ce que tu brûles vraiment. Plus de devinettes par formule dès que tes propres données sont là. Les jours avec des trous ne comptent pas, donc un dimanche paresseux ne fausse rien.",
+  'checkin.how': "Comment ça marche : ce que tu manges, comparé à l'évolution de ta tendance de poids, montre ce que tu brûles vraiment. Plus de devinettes par formule dès que tes propres données sont là. Les jours avec des trous ne comptent pas, donc un dimanche paresseux ne fausse rien. Un jeûne enregistré de 24 heures ou plus compte, même sans rien manger.",
   'checkin.expenditure': 'Ce que tu brûles',
   'checkin.perDay': 'par jour',
   'checkin.confidence': 'Fiabilité : {level}. On est parti d’une estimation de {prior}.',

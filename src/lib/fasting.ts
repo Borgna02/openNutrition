@@ -107,3 +107,26 @@ export function dayIn(tz: string, dayStartHour = 0): (at: number) => string {
     return `${get('year')}-${get('month')}-${get('day')}`
   }
 }
+
+/** From this length on a fast explains a day with little or no food (a minute short still counts). */
+const LONG_FAST = 24
+
+/**
+ * The days a long recorded fast took most of: at least 12 of their hours. What the diary says for
+ * them is all there was, even nothing. Far longer than its goal, a fast was probably never ended by
+ * hand in time, so it explains nothing.
+ */
+export function fastedDays(fasts: { start: number; end: number; goalHours: number | null }[], day: (at: number) => string): Set<string> {
+  const out = new Set<string>()
+  for (const f of fasts) {
+    const hours = Math.round((f.end - f.start) / HOUR)
+    if (hours < LONG_FAST || hours > Math.max(48, (f.goalHours ?? 0) + 24)) continue
+    const perDay = new Map<string, number>()
+    for (let i = 0; i < hours; i++) {
+      const d = day(f.start + (i + 0.5) * HOUR)
+      perDay.set(d, (perDay.get(d) ?? 0) + 1)
+    }
+    for (const [d, n] of perDay) if (n >= 12) out.add(d)
+  }
+  return out
+}
