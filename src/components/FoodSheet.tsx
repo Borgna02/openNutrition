@@ -10,7 +10,7 @@ import type { MessageKey, T } from '@/i18n'
 import { localName } from '@/i18n/locales'
 import type { Entry, Food } from '@/lib/client/types'
 import { foodName } from '@/lib/client/foodName'
-import { undoToast, type Logged } from './undo'
+import { foodChanged, undoToast, type Logged } from './undo'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { useApp } from './AppProvider'
 import { mealIcon } from '@/lib/client/icons'
@@ -90,8 +90,21 @@ export function lastPortion(f: Food, t: T, imperial: boolean): { label: string; 
   return { label, nutrients }
 }
 
+/** foods and recipes being logged right now: a double tap on + is one portion */
+const onTheWay = new Set<string>()
+export async function onceAtATime(id: string, run: () => Promise<void>) {
+  if (onTheWay.has(id)) return
+  onTheWay.add(id)
+  try {
+    await run()
+  } finally {
+    onTheWay.delete(id)
+  }
+}
+
 /** Log a recent food again with its last portion, in one tap, with Undo. */
-export async function logLast(f: Food, date: string, mealSlot: string, t: T, locale: string) {
+export const logLast = (f: Food, date: string, mealSlot: string, t: T, locale: string) => onceAtATime(f.id, () => logAsLast(f, date, mealSlot, t, locale))
+async function logAsLast(f: Food, date: string, mealSlot: string, t: T, locale: string) {
   if (!f.last) return
   const b = sheetFoodFromFood(f).basis
   let nutrients
@@ -101,7 +114,7 @@ export async function logLast(f: Food, date: string, mealSlot: string, t: T, loc
     nutrients = undefined
   }
   const r = await api<Logged>('/api/v1/diary/entries', { hint: { name: f.name, nutrients }, body: { date, mealSlot, foodId: f.id, amount: f.last.amount, unit: f.last.unit, sourceKind: 'recent' } })
-  invalidate('/api/v1/diary/', '/api/v1/foods/recent', '/api/v1/foods/frequent', '/api/v1/favourites', '/api/v1/analytics/')
+  foodChanged()
   undoToast([r], t('add.logged', { name: foodName(f, locale) }), t)
 }
 
@@ -244,7 +257,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
           },
         })
       }
-      invalidate('/api/v1/diary/', '/api/v1/foods/recent', '/api/v1/foods/frequent', '/api/v1/favourites', '/api/v1/analytics/')
+      foodChanged()
       if (made) undoToast([made], t('add.logged', { name: localName(food.names, user.locale) ?? food.name }), t)
       else toast(t('common.saved'))
       onLogged?.()

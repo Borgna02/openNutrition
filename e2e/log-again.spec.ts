@@ -64,6 +64,28 @@ test('Show more adds the next foods under the first ones', async () => {
   expect(before).toBeLessThan(27)
 })
 
+test('after another portion the search shows that one, and a double tap on + is one entry', async () => {
+  await page.goto(`/add?date=${today}&meal=dinner`)
+  await page.getByRole('searchbox').first().fill(`${tag} lentils 07`)
+  const list = page.getByRole('region', { name: 'Search' })
+  await list.getByRole('button', { name: /lentils 07/ }).first().click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('textbox', { name: 'Amount' }).first().fill('130')
+  await sheet.getByRole('button', { name: 'Log', exact: true }).click()
+  await expect.poll(count).toBe(2)
+  await page.goto(`/add?date=${today}&meal=dinner`)
+  await page.getByRole('searchbox').first().fill(`${tag} lentils 07`)
+  await expect(list.getByText('130 g').first()).toBeVisible()
+  await list.getByRole('button', { name: /^Log .* again/ }).first().dblclick()
+  await expect.poll(count).toBe(3)
+  await page.waitForTimeout(500)
+  expect(await count()).toBe(3)
+  // leave the day as it was
+  const d = (await (await page.request.get(`/api/v1/diary/${today}`)).json()) as { meals: { entries: { id: string; name: string }[] }[] }
+  for (const e of d.meals.flatMap((m) => m.entries)) if (e.name.includes('lentils 07')) await page.request.delete(`/api/v1/diary/entries/${e.id}`)
+  await expect.poll(count).toBe(1)
+})
+
 test('Undo after the food sheet and after a saved meal', async () => {
   await page.goto(`/add?date=${today}&meal=dinner`)
   await page.getByRole('searchbox').first().fill(`${tag} lentils 05`)
@@ -72,7 +94,7 @@ test('Undo after the food sheet and after a saved meal', async () => {
   await undo()
   await page.goto(`/add?date=${today}&meal=dinner`)
   await page.getByRole('radio', { name: 'Meals' }).click()
-  await page.getByRole('button', { name: 'Log meal' }).click()
+  await page.getByRole('button', { name: /^Log Lentil lunch/ }).click()
   await undo()
 })
 

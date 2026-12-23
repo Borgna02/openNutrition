@@ -59,6 +59,8 @@ export default function NewSupplementPage() {
   const [form, setForm] = useState<(typeof FORMS)[number]>('capsule')
   const [servingQty, setServingQty] = useState<number | null>(1)
   const [servingUnit, setServingUnit] = useState('capsule')
+  // typed or loaded: then choosing a form leaves it alone
+  const [ownUnit, setOwnUnit] = useState(false)
   const [servingWeight, setServingWeight] = useState<number | null>(null)
   const [barcode, setBarcode] = useState(() => (params.get('barcode') ?? '').replace(/[^\d]/g, '').slice(0, 14))
   const [scanning, setScanning] = useState(false)
@@ -79,6 +81,7 @@ export default function NewSupplementPage() {
     if ((FORMS as readonly string[]).includes(e.form)) setForm(e.form as (typeof FORMS)[number])
     setServingQty(e.servingQuantity)
     setServingUnit(e.servingUnit)
+    setOwnUnit(true)
     setServingWeight(e.servingWeightG)
     setBarcode(e.barcode ?? '')
     setIngs(
@@ -116,7 +119,7 @@ export default function NewSupplementPage() {
   function pickForm(f: typeof form) {
     setForm(f)
     // a unit the person typed stays
-    if (UNIT_OF[f] && (!servingUnit.trim() || SERVING_UNITS.includes(servingUnit))) setServingUnit(UNIT_OF[f])
+    if (UNIT_OF[f] && (!ownUnit || !servingUnit.trim())) setServingUnit(UNIT_OF[f])
   }
   // kept as the English word, shown and typed in the person's language
   const typedUnit = (v: string) => SERVING_UNITS.find((u) => unitWord(u, t) === v) ?? v
@@ -214,7 +217,7 @@ export default function NewSupplementPage() {
           </div>
           <div>
             <label className="lbl" htmlFor="s-su">{t('supp.servingUnit')}</label>
-            <input id="s-su" className="field on2" value={SERVING_UNITS.includes(servingUnit) ? unitWord(servingUnit, t) : servingUnit} onChange={(e) => setServingUnit(typedUnit(e.target.value))} list="serving-units" />
+            <input id="s-su" className="field on2" value={SERVING_UNITS.includes(servingUnit) ? unitWord(servingUnit, t) : servingUnit} onChange={(e) => { setServingUnit(typedUnit(e.target.value)); setOwnUnit(true) }} list="serving-units" />
             <datalist id="serving-units">{SERVING_UNITS.map((u) => <option key={u} value={unitWord(u, t)} />)}</datalist>
           </div>
           <div>

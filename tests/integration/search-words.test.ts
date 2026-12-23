@@ -8,7 +8,7 @@ let h: Awaited<ReturnType<typeof freshDb>>
 let id: string
 const NAMES = [
   'Peanuts, raw', 'Peanut butter, smooth style', 'Milk, reduced fat, fluid, 2% milkfat', 'Hot chocolate, made with 2% milk', 'Shrimp, raw', 'Fried eggplant', 'Egg, whole, cooked, fried',
-  'Mushrooms, white, raw', 'Watermelon, raw', 'Fast foods, beef sandwich, plain', 'Strawberries, raw', 'Pâté de foie, canned', 'Potato, raw', 'Apple, raw',
+  'Mushrooms, white, raw', 'Watermelon, raw', 'Fast foods, beef sandwich, plain', 'Strawberries, raw', 'Pâté de foie, canned', 'Potato, raw', 'Apple, raw', 'Pasta, cooked',
 ]
 beforeAll(async () => {
   h = await freshDb()
@@ -34,6 +34,7 @@ describe('food search, the words people type', () => {
     ['pomme', 'fr', 'Apple, raw'],
     // English keeps its own words: pâté is not French pasta
     ['pate', 'en', 'Pâté de foie, canned'],
+    ['pâté', 'fr', 'Pâté de foie, canned'],
   ])('%s (%s) finds %s', async (q, locale, name) => {
     expect(await first(q, locale)).toBe(name)
   })

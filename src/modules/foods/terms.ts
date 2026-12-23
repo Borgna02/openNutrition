@@ -52,7 +52,8 @@ const DE: Record<string, string[]> = {
 // French, Italian, Spanish and Portuguese food words -> English, for the same reason. Keys are
 // search keys too (accents removed: "pâtes" -> "pates", "maçã" -> "maca").
 const ROMANCE: Record<string, string[]> = {
-  // French
+  // French; pâté is its own food, not the plural of nothing ("pates" is pasta)
+  pate: ['pate'],
   poulet_: ['chicken'], blanc: ['white', 'breast'], dinde: ['turkey'], boeuf: ['beef'], porc: ['pork'], jambon: ['ham'], lard: ['bacon'], saucisse: ['sausage'], agneau: ['lamb'], veau: ['veal'],
   poisson: ['fish'], saumon: ['salmon'], thon: ['tuna'], truite: ['trout'], cabillaud: ['cod'], crevettes: ['shrimp'], oeuf: ['egg'], oeufs: ['egg'],
   lait: ['milk'], yaourt: ['yogurt'], fromage: ['cheese'], beurre: ['butter'], creme: ['cream'], fromage_blanc: ['quark', 'cottage cheese'],

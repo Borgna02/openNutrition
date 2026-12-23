@@ -227,6 +227,7 @@ const zh: Record<MessageKey, string> = {
   'add.filter.complete': '数据完整',
   'add.filter.barcode': '包装食品',
   'add.again': '再次记录 {name}：{amount}',
+  'add.logName': "记录 {name}：{amount}",
   'add.logged': '已记录 {name}',
   'add.scan': '扫描',
   'add.photo': '照片',

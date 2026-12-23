@@ -10,7 +10,7 @@ import { listMyServings, withMyServings } from '@/modules/foods/servings'
 import { VOLUME_UNITS } from '@/lib/nutrients/units'
 import type { Db } from '@/db'
 import { dayNotes, diaryEntries, favouriteFoods, foods, savedMeals, supplementIntakes, users, type EntrySourceKind, type FoodSnapshot, type SavedMealItem } from '@/db/schema'
-import { nutrientsFor, sumNutrients } from '@/lib/nutrients/calc'
+import { nutrientsFor, sumNutrients, type Serving } from '@/lib/nutrients/calc'
 import { cleanNutrients, type NutrientMap } from '@/lib/nutrients/registry'
 import { HttpError, notFound } from '@/server/http'
 import { localName } from '@/i18n/locales'
@@ -353,14 +353,28 @@ export async function recentFoods(db: Db, userId: string, limit = 20) {
   if (!ids.length) return []
   const rows = await db.select().from(foods).where(inArray(foods.id, ids))
   const byId = new Map(rows.map((f) => [f.id, f]))
-  return recent.flatMap((r) => {
+  return withUsableLast(db, userId, recent.flatMap((r) => {
     const f = byId.get(r.food_id)
     return f ? [{ ...foodDto(f), last: { amount: Number(r.amount), unit: r.unit, mealSlot: r.meal_slot } }] : []
+  }))
+}
+
+/**
+ * A portion in one's own serving ("my scoop") only means something with that serving, which is not
+ * part of the catalogue food: it is added here. A serving deleted since can not be logged again, so
+ * the food comes without a last portion.
+ */
+async function withUsableLast<F extends { id: string; servings: Serving[]; last?: { amount: number; unit: string } }>(db: Db, userId: string, list: F[]): Promise<F[]> {
+  const mine = list.some((f) => f.last?.unit.startsWith('serving:u-')) ? await listMyServings(db, userId) : []
+  return list.map((f) => {
+    if (!f.last?.unit.startsWith('serving:')) return f
+    const full = withMyServings(f, mine.filter((m) => m.foodId === f.id))
+    return full.servings.some((s) => `serving:${s.id}` === f.last!.unit) ? full : { ...f, last: undefined }
   })
 }
 
 /** Adds the portion this person last logged to the foods they have eaten before, so a search hit can be repeated in one tap. */
-export async function withLastPortion<F extends { id: string }>(db: Db, userId: string, list: F[]): Promise<(F & { last?: { amount: number; unit: string; mealSlot: string } })[]> {
+export async function withLastPortion<F extends { id: string; servings: Serving[] }>(db: Db, userId: string, list: F[]): Promise<(F & { last?: { amount: number; unit: string; mealSlot: string } })[]> {
   if (!list.length) return list
   const rows = await db
     .selectDistinctOn([diaryEntries.foodId], { foodId: diaryEntries.foodId, amount: diaryEntries.amount, unit: diaryEntries.unit, mealSlot: diaryEntries.mealSlot })
@@ -368,7 +382,7 @@ export async function withLastPortion<F extends { id: string }>(db: Db, userId: 
     .where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.foodId, list.map((f) => f.id))))
     .orderBy(diaryEntries.foodId, desc(diaryEntries.createdAt))
   const byId = new Map(rows.map((r) => [r.foodId, { amount: Number(r.amount), unit: r.unit, mealSlot: r.mealSlot }]))
-  return list.map((f) => (byId.has(f.id) ? { ...f, last: byId.get(f.id) } : f))
+  return withUsableLast(db, userId, list.map((f) => (byId.has(f.id) ? { ...f, last: byId.get(f.id) } : f)))
 }
 /** How far back "Most often" counts. */
 export const FREQUENT_DAYS = 90
@@ -401,10 +415,10 @@ export async function frequentFoods(db: Db, userId: string, opts: { today: strin
   if (!top.length) return []
   const rows = await db.select().from(foods).where(inArray(foods.id, top.map((r) => r.food_id)))
   const byId = new Map(rows.map((f) => [f.id, f]))
-  return top.flatMap((r) => {
+  return withUsableLast(db, userId, top.flatMap((r) => {
     const f = byId.get(r.food_id)
     return f ? [{ ...foodDto(f), times: Number(r.times), last: { amount: Number(r.amount), unit: r.unit, mealSlot: r.meal_slot } }] : []
-  })
+  }))
 }
 interface FrequentRow extends LastRow {
   times: number | string

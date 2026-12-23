@@ -220,6 +220,7 @@ const zhHant: Record<MessageKey, string> = {
   'add.filter.complete': '資料完整',
   'add.filter.barcode': '包裝食品',
   'add.again': '再記錄一次 {name}：{amount}',
+  'add.logName': "記錄 {name}：{amount}",
   'add.logged': '已記錄 {name}',
   'add.scan': '掃描',
   'add.photo': '拍照',

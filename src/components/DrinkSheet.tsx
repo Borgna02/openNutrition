@@ -4,6 +4,7 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { useApp } from './AppProvider'
+import { undoToast, type Logged } from './undo'
 import Icon from './Icon'
 import { Sheet, Stepper, toast, errorText } from './ui'
 import { api, invalidate } from '@/lib/client/api'
@@ -22,9 +23,9 @@ export function DrinkSheet({ open, onClose, date }: { open: boolean; onClose: ()
     if (!ml) return
     setBusy(true)
     try {
-      await api('/api/v1/diary/entries', { body: drinkEntry(kind, ml, date, name(kind), t('drinks.attribution')) })
+      const made = await api<Logged>('/api/v1/diary/entries', { body: drinkEntry(kind, ml, date, name(kind), t('drinks.attribution')) })
       invalidate('/api/v1/diary/', '/api/v1/analytics/')
-      toast(t('drinks.logged', { ml: fmt.volume(ml), name: name(kind) }))
+      undoToast([made], t('drinks.logged', { ml: fmt.volume(ml), name: name(kind) }), t)
       onClose()
     } catch (e) {
       toast(errorText(e, t), true)
@@ -93,6 +94,7 @@ export function DrinkSheet({ open, onClose, date }: { open: boolean; onClose: ()
 
 /** One tap: a glass of water of `ml`. */
 export async function quickWater(ml: number, date: string, t: (k: MessageKey, v?: Record<string, string | number>) => string) {
-  await api('/api/v1/diary/entries', { body: drinkEntry(DRINKS[0], ml, date, t('drinks.kind.water'), t('drinks.attribution')) })
+  const made = await api<Logged>('/api/v1/diary/entries', { body: drinkEntry(DRINKS[0], ml, date, t('drinks.kind.water'), t('drinks.attribution')) })
   invalidate('/api/v1/diary/', '/api/v1/analytics/')
+  return made
 }

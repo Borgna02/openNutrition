@@ -445,11 +445,11 @@ export function Skeleton({ h = 60, w, mb = 10 }: { h?: number; w?: string | numb
   return <div className="skeleton" style={{ height: h, width: w, marginBottom: mb }} aria-hidden="true" />
 }
 
-export function Bar({ value, max, color, label, over: isOver }: { value: number; max: number | null | undefined; color?: string; label?: string; /** more than the goal is fine for some (protein, water) */ over?: boolean }) {
-  const pct = max && max > 0 ? Math.min(100, (value / max) * 100) : 0
-  const over = isOver ?? (!!max && value > max * 1.02)
+export function Bar({ value, max, color, label, over: isOver }: { value: number | undefined; max: number | null | undefined; color?: string; label?: string; /** more than the goal is fine for some (protein, water) */ over?: boolean }) {
+  const pct = max && max > 0 ? Math.min(100, ((value ?? 0) / max) * 100) : 0
+  const over = isOver ?? (!!max && (value ?? 0) > max * 1.02)
   return (
-    <div className={'bar' + (over ? ' over' : '')} role="progressbar" aria-label={label} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={max ?? undefined}>
+    <div className={'bar' + (over ? ' over' : '')} role="progressbar" aria-label={label} aria-valuenow={value === undefined ? undefined : Math.round(value)} aria-valuemin={0} aria-valuemax={max ?? undefined}>
       <i style={{ width: `${pct}%`, ...(color && !over ? ({ '--fill': color } as React.CSSProperties) : {}) }} />
     </div>
   )

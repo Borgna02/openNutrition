@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { useApp } from './AppProvider'
-import type { SheetFood } from './FoodSheet'
+import { onceAtATime, type SheetFood } from './FoodSheet'
 import Icon from './Icon'
 import { Macros } from './Macros'
 import { TagField, useKnownTags } from './TagField'
@@ -57,7 +57,7 @@ function RecipeRow({ r, date, meal, onPick }: { r: RecipeDto; date: string; meal
     attribution: t('source.recipe'),
   }
   /** the + is one portion, as the row says */
-  async function log() {
+  const log = () => onceAtATime(r.id, async () => {
     try {
       const made = await api<Logged>('/api/v1/diary/entries', { hint: { name: r.name, nutrients: n.perServing }, body: { date, mealSlot: meal, recipeId: r.id, amount: 1, unit: 'serving:portion', sourceKind: 'recipe' } })
       invalidate('/api/v1/diary/', '/api/v1/analytics/')
@@ -65,7 +65,7 @@ function RecipeRow({ r, date, meal, onPick }: { r: RecipeDto; date: string; meal
     } catch (e) {
       toast(errorText(e, t), true)
     }
-  }
+  })
   return (
     <div className="lrow-quick">
       <button className="lrow tap" onClick={() => onPick(food)}>
@@ -75,7 +75,7 @@ function RecipeRow({ r, date, meal, onPick }: { r: RecipeDto; date: string; meal
         </span>
       </button>
       <Link className="iconbtn !bg-transparent self-center" href={`/recipes/${r.id}`} aria-label={t('common.edit')}><Icon name="pencil" /></Link>
-      <button className="quick-add" onClick={() => void log()} aria-label={t('add.again', { name: r.name, amount: t('recipe.perPortion') })}><Icon name="plus" /></button>
+      <button className="quick-add" onClick={() => void log()} aria-label={t('add.logName', { name: r.name, amount: t('recipe.perPortion') })}><Icon name="plus" /></button>
     </div>
   )
 }
@@ -102,10 +102,10 @@ function MealRow({ m, date, meal, onEdit }: { m: SavedMealDto; date: string; mea
       <button className="lrow tap" onClick={onEdit}>
         <span className="lrow-m">
           <span className="lrow-t">{m.name}</span>
-          <Macros n={m.totals.totals} lead={m.totals.totals.energy !== undefined ? fmt.energy(m.totals.totals.energy) : '?'} after={m.items.length > 1 && t('dash.entries', { n: m.items.length })} />
+          <Macros n={m.totals.totals} of={m.totals} lead={m.totals.totals.energy !== undefined ? fmt.energy(m.totals.totals.energy) : '?'} after={m.items.length > 1 && t('dash.entries', { n: m.items.length })} />
         </span>
       </button>
-      <button className="quick-add" disabled={busy} onClick={() => void log()} aria-label={t('add.logMeal')}><Icon name="plus" /></button>
+      <button className="quick-add" disabled={busy} onClick={() => void log()} aria-label={t('add.logName', { name: m.name, amount: t('dash.entries', { n: m.items.length }) })}><Icon name="plus" /></button>
     </div>
   )
 }

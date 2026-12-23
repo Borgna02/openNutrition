@@ -9,9 +9,10 @@ import { useApp } from '@/components/AppProvider'
 import { defaultMeal } from '@/components/AddSheet'
 import { FoodPicker } from '@/components/FoodPicker'
 import Icon from '@/components/Icon'
+import { foodChanged, undoToast, type Logged } from '@/components/undo'
 import { OwnFoodsSwitch } from '@/components/OwnFoodsSwitch'
 import { DatePill, ErrorBox, Header, NumberInput, Skeleton, toast, errorText } from '@/components/ui'
-import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
+import { api, ApiError, useApi } from '@/lib/client/api'
 import { foodName } from '@/lib/client/foodName'
 import { localISO, relDay } from '@/lib/client/format'
 import { nutrientsFor } from '@/lib/nutrients/calc'
@@ -411,9 +412,9 @@ export default function PhotoPage() {
     stopAgain()
     setSaving(true)
     try {
-      await api(`/api/v1/ai/analyses/${analysis.id}/confirm`, { body: { date, mealSlot: meal, items: ready.map((i) => (i.match ? { foodId: i.match.id, amount: i.amount!, unit: unitFor(i.match) } : { custom: { name: i.label, nutrients: estimated(i)! } })) } })
-      invalidate('/api/v1/diary/', '/api/v1/analytics/', '/api/v1/foods/recent', '/api/v1/foods/frequent')
-      toast(t('common.saved'))
+      const made = await api<Logged>(`/api/v1/ai/analyses/${analysis.id}/confirm`, { body: { date, mealSlot: meal, items: ready.map((i) => (i.match ? { foodId: i.match.id, amount: i.amount!, unit: unitFor(i.match) } : { custom: { name: i.label, nutrients: estimated(i)! } })) } })
+      foodChanged()
+      undoToast([made], t('common.saved'), t)
       remember(null)
       router.push(date === localISO() ? '/' : `/?date=${date}`)
     } catch (e) {

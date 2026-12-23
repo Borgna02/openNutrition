@@ -130,4 +130,20 @@ describe('a saved meal logged offline', () => {
     expect(pendingOps()).toHaveLength(0)
     vi.unstubAllGlobals()
   })
+  it('Undo after it has been sent takes back every entry it became', async () => {
+    const { flush } = await import('@/lib/client/outbox')
+    const calls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      const path = String(url).replace(/^https?:\/\/[^/]+/, '')
+      calls.push(`${init.method} ${path}`)
+      return new Response(JSON.stringify(path.endsWith('/log') ? { entries: [{ id: 'srv-1' }, { id: 'srv-2' }] } : { ok: true }), { status: 200 })
+    }))
+    const p = entryPreview({ date: '2026-05-01', mealSlot: 'lunch', amount: 1, unit: 'serving' }, { name: 'Usual lunch', nutrients: { energy: 500 } })
+    const a = enqueue(op({ path: '/api/v1/saved-meals/m1/log', body: {}, preview: p })) as { entry: { id: string } }
+    await flush(true)
+    enqueue(op({ method: 'DELETE', path: `/api/v1/diary/entries/${encodeURIComponent(a.entry.id)}`, preview: { kind: 'remove', id: a.entry.id } }))
+    await flush(true)
+    expect(calls).toEqual(['POST /api/v1/saved-meals/m1/log', 'DELETE /api/v1/diary/entries/srv-1', 'DELETE /api/v1/diary/entries/srv-2'])
+    vi.unstubAllGlobals()
+  })
 })

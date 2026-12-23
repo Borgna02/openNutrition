@@ -43,7 +43,7 @@ test('the food search finds own recipes and saved meals', async ({ page }) => {
   await expect(page.getByRole('dialog').getByRole('button', { name: /^Log/ })).toBeVisible()
   await page.keyboard.press('Escape')
   // a saved meal is logged with one tap
-  await own.getByRole('button', { name: 'Log meal' }).click()
+  await own.getByRole('button', { name: /^Log Zebra lunch box: / }).click()
   await expect(page.getByText('Logged Zebra lunch box')).toBeVisible()
   await expect(page.locator('section[aria-label="Lunch"]').getByRole('button', { name: /Zebra lentils/ })).toBeVisible()
 
@@ -124,7 +124,7 @@ test('offline: own recipes and meals are found, and a meal waits to be sent once
   await page.getByRole('searchbox').first().fill('zebra')
   const own = page.getByRole('region', { name: 'Recipes · Meals' })
   await expect(own.locator('.lrow-t')).toHaveText(['Zebra soup', 'Zebra bowl'])
-  await own.getByRole('button', { name: 'Log meal' }).click()
+  await own.getByRole('button', { name: /^Log Zebra bowl: / }).click()
   // after a page load without a connection Chromium still says it is online, so the pill words it either way
   await expect(page.locator('.sync-pill')).toContainText(/1 (waiting|not sent yet)/)
   await expect(page.locator('section[aria-label="Lunch"]').getByText('Zebra bowl')).toBeVisible()

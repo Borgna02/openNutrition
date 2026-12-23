@@ -38,8 +38,7 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
   const [drink, setDrink] = useState(false)
   const water = async (n: number) => {
     try {
-      await quickWater(n, d, t)
-      toast(t('drinks.logged', { ml: fmt.volume(n), name: t('drinks.kind.water') }))
+      undoToast([await quickWater(n, d, t)], t('drinks.logged', { ml: fmt.volume(n), name: t('drinks.kind.water') }), t)
     } catch (e) {
       toast(errorText(e, t), true)
     }

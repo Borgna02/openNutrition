@@ -10,10 +10,10 @@ import { FoodSheet, lastPortion, logLast, sheetFoodFromEntry, sheetFoodFromFood 
 import { defaultMeal } from '@/components/AddSheet'
 import { whatFits } from '@/lib/client/suggest'
 import { nutrientsFor } from '@/lib/nutrients/calc'
-import { undoToast, type Logged } from '@/components/undo'
+import { foodChanged, undoToast, type Logged } from '@/components/undo'
 import Icon from '@/components/Icon'
 import { canCorrect, QuickSheet } from '@/components/QuickSheet'
-import { Macros } from '@/components/Macros'
+import { isPartial, Macros } from '@/components/Macros'
 import { ActivityRings } from '@/components/ActivityRings'
 import { DrinkSheet, quickWater } from '@/components/DrinkSheet'
 import { PlanDaySheet } from '@/components/PlanDaySheet'
@@ -137,9 +137,9 @@ export default function TodayPage() {
   const comp = useApi<{ meals: Record<string, { foodId: string; name: string; amount: number; unit: string; energy: number | null; with: string }[]> }>(hasFood ? `/api/v1/diary/companions?date=${date}` : null)
   async function addCompanion(slot: string, c: { foodId: string; name: string; amount: number; unit: string }) {
     try {
-      await api('/api/v1/diary/entries', { body: { date, mealSlot: slot, foodId: c.foodId, amount: c.amount, unit: c.unit, sourceKind: 'recent' } })
-      invalidate('/api/v1/diary', '/api/v1/analytics/')
-      toast(t('meal.added', { name: c.name }))
+      const made = await api<Logged>('/api/v1/diary/entries', { body: { date, mealSlot: slot, foodId: c.foodId, amount: c.amount, unit: c.unit, sourceKind: 'recent' } })
+      foodChanged()
+      undoToast([made], t('meal.added', { name: c.name }), t)
     } catch (e) {
       toast(errorText(e, t), true)
     }
@@ -207,9 +207,9 @@ export default function TodayPage() {
   }
   async function duplicateEntry(e: Entry) {
     try {
-      await api(`/api/v1/diary/entries/${e.id}/duplicate`, { body: {} })
-      invalidate('/api/v1/diary/', '/api/v1/analytics/')
-      toast(t('common.saved'))
+      const made = await api<Logged>(`/api/v1/diary/entries/${e.id}/duplicate`, { body: {} })
+      foodChanged()
+      undoToast([made], t('add.logged', { name: e.name }), t)
     } catch (err) {
       toast(errorText(err, t), true)
     }
@@ -335,7 +335,7 @@ export default function TodayPage() {
                     : m.entries.length ? (m.subtotal.totals.energy !== undefined ? fmt.energy(m.subtotal.totals.energy) : t('common.unknown')) : bare ? null : t('meal.empty')}
                   {isPartial(m.subtotal, 'energy') && <span className="miss"> · ≥</span>}
                 </div>
-                {m.entries.length > 0 && <Macros n={m.subtotal.totals} />}
+                {m.entries.length > 0 && <Macros n={m.subtotal.totals} of={m.subtotal} />}
               </div>
               <button className="iconbtn" onClick={() => setMealMenu(m.id)} aria-label={t('common.more')} data-tour="meal-more">
                 <Icon name="more" />
@@ -491,15 +491,9 @@ export default function TodayPage() {
               )}
               <button
                 className="btn"
-                onClick={async () => {
-                  try {
-                    await api(`/api/v1/diary/entries/${editing.id}/duplicate`, { body: {} })
-                    invalidate('/api/v1/diary/', '/api/v1/analytics/')
-                    setEditing(null)
-                    toast(t('common.saved'))
-                  } catch (e) {
-                    toast(errorText(e, t), true)
-                  }
+                onClick={() => {
+                  void duplicateEntry(editing)
+                  setEditing(null)
                 }}
               >
                 <Icon name="copy" /> {t('common.duplicate')}
@@ -591,15 +585,6 @@ const TILE_COLOR: Record<OverviewTile, string> = {
   supplements: ringColor('violet'),
 }
 
-/**
- * Show "≥" only when a real share of the entries does not state the nutrient: one food without
- * fibre among twelve should not mark the whole day as incomplete.
- */
-function isPartial(totals: Totals, c: NutrientCode): boolean {
-  if (totals.flags[c] !== 'partial') return false
-  return (totals.missing[c] ?? 0) / Math.max(1, totals.count) >= 0.2
-}
-
 function Overview({ totals, targets, doses, water }: { totals: Totals; targets: Targets | null; doses?: { due: number; taken: number }; water: number }) {
   const { t, fmt, user } = useApp()
   const conf = userRings(user)
@@ -644,7 +629,7 @@ function Overview({ totals, targets, doses, water }: { totals: Totals; targets: 
           <b className={over ? 'over' : undefined}>{v === undefined ? <span className="miss">?</span> : <>{partial && <span className="miss">≥</span>}{n(v)}</>}</b>
           <span>{g ? `/${n(g)}` : ''}{c === 'energy' ? '' : ` ${unit}`}</span>
         </dd>
-        {flat && !!g && <dd className="ov-bar"><Bar value={v ?? 0} max={g} over={over} color={color} label={t(`nutrient.${c}` as MessageKey)} /></dd>}
+        {flat && !!g && <dd className="ov-bar"><Bar value={v} max={g} over={over} color={color} label={t(`nutrient.${c}` as MessageKey)} /></dd>}
       </div>
     )
   }
@@ -999,8 +984,7 @@ function WaterCard({ day, goal, date }: { day?: Day; goal?: number; date: string
   const ml = day?.drinks.ml ?? 0
   const add = async (n: number) => {
     try {
-      await quickWater(n, date, t)
-      toast(t('drinks.logged', { ml: fmt.volume(n), name: t('drinks.kind.water') }))
+      undoToast([await quickWater(n, date, t)], t('drinks.logged', { ml: fmt.volume(n), name: t('drinks.kind.water') }), t)
     } catch (e) {
       toast(errorText(e, t), true)
     }

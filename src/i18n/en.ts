@@ -225,6 +225,7 @@ const en = {
   'add.filter.complete': 'Complete data',
   'add.filter.barcode': 'Packaged',
   'add.again': 'Log {name} again: {amount}',
+  'add.logName': "Log {name}: {amount}",
   'add.logged': 'Logged {name}',
   'add.scan': 'Scan',
   'add.photo': 'Photo',

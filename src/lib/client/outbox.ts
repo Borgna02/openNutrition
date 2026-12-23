@@ -157,8 +157,13 @@ export function enqueue(op: Op): unknown {
       save()
       return { queued: true }
     }
-    if (ids[waiting]) op = retarget(op, waiting, ids[waiting])
-    else if (!orig) return { queued: true } // its request was refused: nothing left to change
+    if (ids[waiting]) {
+      // a saved meal arrived as several entries: Undo after the sync takes back each of them
+      ops.push(...arrived(op, waiting, ids[waiting]))
+      save()
+      return synthetic(op)
+    }
+    if (!orig) return { queued: true } // its request was refused: nothing left to change
   }
   ops.push(op)
   save()

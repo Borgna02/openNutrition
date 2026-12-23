@@ -13,7 +13,7 @@ import { DescribeSheet } from './DescribeSheet'
 import { QuickSheet } from './QuickSheet'
 import { FoodSheet, logLast, sheetFoodFromFood, type SheetFood } from './FoodSheet'
 import Icon from './Icon'
-import { undoToast, type Logged } from './undo'
+import { foodChanged, undoToast, type Logged } from './undo'
 import { OwnResults, Recipes, SavedMeals, useOwnHits, useOwnLists } from './OwnMeals'
 import { Empty, ErrorBox, Segmented, Sheet, Skeleton, toast, errorText, Tip } from './ui'
 import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
@@ -231,16 +231,21 @@ function MultiBar({ picked, date, meal, onDone }: { picked: Food[]; date: string
   const kcal = rows.reduce((a, r) => a + (r.nutrients?.energy ?? 0), 0)
   async function logAll() {
     setBusy(true)
+    const made: Logged[] = []
     try {
       // one after the other, through the same queue as single logs (works offline too)
-      const made: Logged[] = []
       for (const r of rows) made.push(await api<Logged>('/api/v1/diary/entries', { hint: { name: r.f.name, nutrients: r.nutrients }, body: { date, mealSlot: meal, foodId: r.f.id, amount: r.p.amount, unit: r.p.unit, sourceKind: r.f.last ? 'recent' : 'search' } }))
-      invalidate('/api/v1/diary/', '/api/v1/foods/recent', '/api/v1/foods/frequent', '/api/v1/analytics/')
+      foodChanged()
       undoToast(made, t('add.multiLogged', { n: rows.length }), t)
       onDone()
       router.push(date === localISO() ? '/' : `/?date=${date}`)
     } catch (e) {
       toast(errorText(e, t), true)
+      // some are in already: say how many, and let them be taken back before another try
+      if (made.length) {
+        foodChanged()
+        undoToast(made, t('add.multiLogged', { n: made.length }), t)
+      }
     } finally {
       setBusy(false)
     }
@@ -326,7 +331,7 @@ function SearchResults({ q, category, byProtein, onPick, onQuick, pickedIds, mod
         <>
           <div className="banner"><Icon name="cloudSlash" /><span>{t('foods.offlineSearch')}</span></div>
           {local.length > 0 ? (
-            <section className="sect-b mb-3">{local.map((f) => <FoodRow key={f.id} food={f} onClick={() => onPick(f)} checked={pickedIds ? pickedIds.has(f.id) : undefined} />)}</section>
+            <section className="sect-b mb-3">{local.map((f) => <FoodRow key={f.id} food={f} onClick={() => onPick(f)} onQuick={f.last ? () => onQuick(f) : undefined} checked={pickedIds ? pickedIds.has(f.id) : undefined} />)}</section>
           ) : (
             !hasOwn && <Empty icon="magnifier" title={t('add.noResults')}>{t('foods.offlineNone')}</Empty>
           )}

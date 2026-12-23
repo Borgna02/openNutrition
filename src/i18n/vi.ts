@@ -227,6 +227,7 @@ const vi: Record<MessageKey, string> = {
   'add.filter.complete': 'Đủ dữ liệu',
   'add.filter.barcode': 'Đóng gói',
   'add.again': 'Ghi lại {name}: {amount}',
+  'add.logName': "Ghi {name}: {amount}",
   'add.logged': 'Đã ghi {name}',
   'add.scan': 'Quét',
   'add.photo': 'Ảnh',

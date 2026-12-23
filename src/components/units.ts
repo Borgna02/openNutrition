@@ -46,6 +46,11 @@ const WORDS: [RegExp, ...string[]][] = [
   [/\bchopped\b/gi, 'haché', 'tritato', 'picado', 'picado', 'thái nhỏ', '切碎', '切碎'],
   [/\bsliced\b/gi, 'en tranches', 'a fette', 'en rodajas', 'às fatias', 'cắt lát', '切片', '切片'],
   [/\bdiced\b/gi, 'en dés', 'a cubetti', 'en cubos', 'em cubos', 'cắt hạt lựu', '切丁', '切丁'],
+  [/\bcloves?\b/gi, 'gousse', 'spicchio', 'diente', 'dente', 'tép', '瓣', '瓣'],
+  [/\b(leaf|leaves)\b/gi, 'feuille', 'foglia', 'hoja', 'folha', 'lá', '片叶', '片葉'],
+  [/\bstalks?\b/gi, 'branche', 'gambo', 'tallo', 'talo', 'cọng', '根', '根'],
+  [/\bfruit\b/gi, 'fruit', 'frutto', 'fruta', 'fruta', 'quả', '个', '個'],
+  [/\bwhole\b/gi, 'entier', 'intero', 'entero', 'inteiro', 'nguyên', '整', '整'],
   [/\beggs?\b/gi, 'œuf', 'uovo', 'huevo', 'ovo', 'trứng', '蛋', '蛋'],
   [/\bcooked\b/gi, 'cuit', 'cotto', 'cocido', 'cozido', 'đã nấu', '熟', '熟'],
 ]

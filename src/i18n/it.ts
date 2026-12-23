@@ -226,6 +226,7 @@ const it: Record<MessageKey, string> = {
   'add.filter.complete': 'Dati completi',
   'add.filter.barcode': 'Confezionati',
   'add.again': 'Registra di nuovo {name}: {amount}',
+  'add.logName': "Registra {name}: {amount}",
   'add.logged': '{name} registrato',
   'add.scan': 'Scansiona',
   'add.photo': 'Foto',

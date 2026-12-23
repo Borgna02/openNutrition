@@ -6,6 +6,9 @@ import { GET as search } from '@/app/api/v1/foods/route'
 import { GET as barcode } from '@/app/api/v1/barcode/[code]/route'
 import { GET as favourites } from '@/app/api/v1/favourites/route'
 import { PUT as mark } from '@/app/api/v1/favourites/[foodId]/route'
+import { DELETE as dropServing } from '@/app/api/v1/me/servings/[id]/route'
+import { POST as addServing } from '@/app/api/v1/me/servings/route'
+import { GET as recent } from '@/app/api/v1/foods/recent/route'
 import { upsertFoods } from '@/modules/foods/service'
 import type { NormalizedFood } from '@/modules/sources/types'
 
@@ -45,5 +48,18 @@ describe('the last portion', () => {
   it('never comes from somebody else', async () => {
     expect((await call(barcode, 'GET', '/x', { cookie: bo.cookie, params: { code: EAN } })).json.food).not.toHaveProperty('last')
     expect((await call(favourites, 'GET', '/x', { cookie: bo.cookie })).json.items[0]).not.toHaveProperty('last')
+  })
+  it('in one\'s own serving brings that serving along, and goes when it is deleted', async () => {
+    const cleo = await signUp('cleo')
+    const [kefir] = await upsertFoods(h.db, [food('k', 'Kefir, plain', null)])
+    const { id } = (await call(addServing, 'POST', '/x', { cookie: cleo.cookie, body: { foodId: kefir.id, label: 'my mug', quantity: 40, unit: 'g' } })).json.serving
+    expect((await call(add, 'POST', '/x', { cookie: cleo.cookie, body: { date: '2026-12-01', mealSlot: 'lunch', foodId: kefir.id, amount: 1, unit: `serving:${id}` } })).status).toBe(201)
+    const both = async () => [(await call(search, 'GET', '/x?q=kefir', { cookie: cleo.cookie })).json.items[0], (await call(recent, 'GET', '/x', { cookie: cleo.cookie })).json.items[0]]
+    for (const f of await both()) {
+      expect(f.last.unit).toBe(`serving:${id}`)
+      expect(f.servings).toEqual([{ id, label: 'my mug', quantity: 40, unit: 'g' }])
+    }
+    await call(dropServing, 'DELETE', '/x', { cookie: cleo.cookie, params: { id } })
+    for (const f of await both()) expect(f).not.toHaveProperty('last')
   })
 })
