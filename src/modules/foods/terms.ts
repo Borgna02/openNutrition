@@ -45,6 +45,8 @@ const DE: Record<string, string[]> = {
   // preparation words
   gekocht: ['cooked', 'boiled'], roh: ['raw'], gebraten: ['fried', 'roasted'], gegrillt: ['grilled'], gebacken: ['baked'], gedampft: ['steamed'], frisch: ['fresh', 'raw'], getrocknet: ['dried'],
   vollkorn: ['whole wheat', 'whole grain'], mager: ['lean', 'low fat'], fettarm: ['low fat', 'reduced fat'], light: ['light', 'reduced'], ungesusst: ['unsweetened'], gesalzen: ['salted'], gerostet: ['roasted'],
+  krautsalat: ['coleslaw', 'cabbage'], spiegelei: ['egg fried'], ruhrei: ['egg scrambled'], huhnchen: ['chicken'], hendl: ['chicken'], ente: ['duck'], gans: ['goose'], hirsch: ['deer'], reh: ['deer'], kaninchen: ['rabbit'], leber: ['liver'], schwertfisch: ['swordfish'], zander: ['pike'], tintenfisch: ['squid'], muscheln: ['mussel', 'clam'],
+  magerquark: ['quark'], skyr: ['skyr', 'yogurt'], topfen: ['quark'], paradeiser: ['tomato'], erdapfel: ['potato'], pfannkuchen: ['pancakes'], waffel: ['waffle'], waffeln: ['waffles'], suppe: ['soup'], ingwer: ['ginger'], petersilie: ['parsley'], mangold: ['chard'], rucola: ['arugula'], edamame: ['edamame'], wirsing: ['cabbage savoy'], kohlrabi: ['kohlrabi'],
 }
 
 // French, Italian, Spanish and Portuguese food words -> English, for the same reason. Keys are
@@ -89,6 +91,11 @@ const ROMANCE: Record<string, string[]> = {
   cogumelos: ['mushrooms'], ervilhas: ['peas'], feijao: ['beans'], grao: ['chickpeas'], lentilhas: ['lentils'], couve: ['cabbage'], banana: ['banana'], laranja: ['orange'], morangos: ['strawberries'],
   framboesas: ['raspberries'], mirtilos: ['blueberries'], cerejas: ['cherries'], uvas: ['grapes'], pessego: ['peach'], amendoas: ['almonds'], amendoins: ['peanuts'], azeite: ['oil olive'], oleo: ['oil'],
   acucar: ['sugar'], mel: ['honey'], compota: ['jam'], bolo: ['cake'], bolachas: ['cookies'], agua_: ['water'], cha: ['tea'], sumo: ['juice'], cozido: ['cooked', 'boiled'], cru_: ['raw'], grelhado: ['grilled'],
+  // more everyday words (all four languages)
+  ananas: ['pineapple'], pasteque: ['watermelon'], avocat: ['avocado'], aubergine: ['eggplant'], semoule: ['semolina', 'couscous'], mais: ['corn'], canard: ['duck'], miel_: ['honey'], potiron: ['pumpkin'], citrouille: ['pumpkin'], betterave: ['beets'], poireau: ['leeks'], celeri: ['celery'], radis: ['radishes'], laitue: ['lettuce'], roquette: ['arugula'], mangue: ['mango'], pamplemousse: ['grapefruit'], figue: ['figs'], datte: ['dates'], noisette: ['hazelnuts'], farine: ['flour'], frites: ['french fries'], crepe: ['crepe', 'pancakes'], glace: ['ice cream'], soupe: ['soup'], sel: ['salt'], moutarde: ['mustard'],
+  anguria: ['watermelon'], cocomero: ['watermelon'], melanzana: ['eggplant'], melanzane: ['eggplant'], fagiolini: ['green beans'], spada: ['swordfish'], zucca: ['pumpkin', 'squash'], barbabietola: ['beets'], sedano: ['celery'], finocchio: ['fennel'], carciofi: ['artichokes'], asparagi: ['asparagus'], broccoli: ['broccoli'], farina: ['flour'], gelato: ['ice cream'], minestra: ['soup'], fichi: ['figs'], datteri: ['dates'], pompelmo: ['grapefruit'], anatra: ['duck'], coniglio: ['rabbit'], sale: ['salt'], senape: ['mustard'], patatine: ['potato chips'],
+  sandia: ['watermelon'], pina: ['pineapple'], aguacate: ['avocado'], palta: ['avocado'], calabaza: ['pumpkin', 'squash'], maiz: ['corn'], frijoles: ['beans'], frijol: ['beans'], molida: ['ground'], picada: ['ground'], papa: ['potato'], papas: ['potatoes'], batata_: ['sweet potato'], camote: ['sweet potato'], boniato: ['sweet potato'], yogur: ['yogurt'], berenjena: ['eggplant'], brocoli_: ['broccoli'], coliflor: ['cauliflower'], repollo: ['cabbage'], remolacha: ['beets'], apio: ['celery'], esparragos: ['asparagus'], uva_: ['grapes'], uvas_: ['grapes'], ciruela: ['plum'], higos: ['figs'], datiles: ['dates'], pomelo: ['grapefruit'], toronja: ['grapefruit'], pinones: ['pine nuts'], avellanas: ['hazelnuts'], harina: ['flour'], helado: ['ice cream'], sopa: ['soup'], sal: ['salt'], mostaza: ['mustard'], tocino: ['bacon'], pato: ['duck'], conejo: ['rabbit'], camarones: ['shrimp'], trigo: ['wheat'], cacahuates: ['peanuts'], mani: ['peanuts'], blanco: ['white'], frito: ['fried'], tostada: ['toast'],
+  azeitonas: ['olives'], batata_doce: ['sweet potato'], grao_de_bico: ['chickpeas'], melancia: ['watermelon'], abacate: ['avocado'], abacaxi: ['pineapple'], milho: ['corn'], moida: ['ground'], macarrao: ['pasta', 'noodles'], abobora: ['pumpkin', 'squash'], beringela: ['eggplant'], berinjela: ['eggplant'], couve_flor: ['cauliflower'], repolho: ['cabbage'], beterraba: ['beets'], aipo: ['celery'], espargos: ['asparagus'], pepino_: ['cucumber'], manga: ['mango'], ameixa: ['plum'], figos: ['figs'], tamaras: ['dates'], toranja: ['grapefruit'], limao: ['lemon'], avelas: ['hazelnuts'], nozes: ['walnuts', 'nuts'], castanha: ['nuts'], farinha: ['flour'], gelado: ['ice cream'], sorvete: ['ice cream'], sopa_: ['soup'], mostarda: ['mustard'], pato_: ['duck'], coelho: ['rabbit'], trigo_: ['wheat'], frito_: ['fried'], inteiro: ['whole'],
 }
 // Vietnamese food words -> English. Search keys drop the tone marks and fold đ to d, so many syllables collide
 // ("ca" is cá fish and cà eggplant, "bo" is bò beef and bơ butter/avocado, "dua" is dứa, dừa and dưa);
@@ -190,6 +197,14 @@ export function chineseFor(run: string): string[] {
   return [...out]
 }
 
+// British and Australian words for foods the records name in American English
+const BRITISH: Record<string, string[]> = {
+  prawn: ['shrimp'], prawns: ['shrimp'], mince: ['ground'], minced: ['ground'], rocket: ['arugula'], coriander: ['coriander', 'cilantro'], beetroot: ['beets'], porridge: ['oatmeal', 'oats'], swede: ['rutabaga'],
+  sultanas: ['raisins'], crisps: ['potato chips'], gherkin: ['pickles'], gherkins: ['pickles'], capsicum: ['peppers sweet'], wholemeal: ['whole wheat'], skimmed: ['skim', 'nonfat'], tinned: ['canned'], cornflour: ['cornstarch'],
+  gammon: ['ham'], coke: ['cola'], mangetout: ['peas edible-podded', 'snow peas'], houmous: ['hummus'], yoghurt: ['yogurt'], yoghurts: ['yogurt'], sweetcorn: ['corn sweet'], treacle: ['molasses'],
+}
+for (const [k, v] of Object.entries(BRITISH)) DE[k] = [...new Set([...(DE[k] ?? []), ...v])]
+
 // keys with a trailing _ repeat a word already listed for another language; the plain key is the one people type
 for (const [k, v] of Object.entries(ROMANCE)) {
   const key = k.replace(/_$/, '').replace(/_/g, ' ')
@@ -212,10 +227,31 @@ export function vietnameseTokens(tokens: string[]): string[] {
   return tokens.filter((t, i) => !(t === 'thit' && VI_MEATS.has(tokens[i + 1] ?? '')))
 }
 
+/** The other number of a word: the list has "champignons" and "mela", people also type "champignon" and "mele". */
+function otherNumber(w: string): string[] {
+  if (w.length < 4) return []
+  const cut = (n: number) => w.slice(0, -n)
+  const out = [w + 's', w + 'n', w + 'en', w + 'e']
+  if (/s$/.test(w)) out.push(cut(1))
+  if (/[en]$/.test(w)) out.push(cut(1))
+  if (/(es|en)$/.test(w)) out.push(cut(2))
+  if (/[oe]$/.test(w)) out.push(cut(1) + 'i')
+  if (/a$/.test(w)) out.push(cut(1) + 'e', cut(1) + 'o')
+  if (/as$/.test(w)) out.push(cut(2) + 'o')
+  if (/m$/.test(w)) out.push(cut(1) + 'ns')
+  if (/ns$/.test(w)) out.push(cut(2) + 'm')
+  if (/i$/.test(w)) out.push(cut(1) + 'o', cut(1) + 'e')
+  if (/e$/.test(w)) out.push(cut(1) + 'a')
+  return out
+}
+
 /** The English alternatives for one search word, or none. `locale` 'vi' adds the Vietnamese words, a Chinese locale the Chinese ones. */
 export function englishFor(token: string, locale?: string): string[] {
   if (locale === 'vi' && VI[token]) return VI[token]
   // a Chinese run is looked up whole: "鸡胸肉" finds 鸡胸肉, then 鸡胸
   if (locale && /^zh(-|$)/i.test(locale) && HAN.test(token)) return chineseFor(token)
-  return DE[token] ?? DE[plain(token)] ?? []
+  const known = DE[token] ?? DE[plain(token)]
+  if (known || !locale || locale === 'en' || locale === 'vi') return known ?? []
+  const other = otherNumber(token).find((w) => DE[w])
+  return other ? DE[other] : []
 }

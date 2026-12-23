@@ -218,6 +218,8 @@ const UNUSUAL = ['dried', 'dehydrated', 'powder', 'freeze', 'frozen', 'canned', 
 const STAPLE = ['raw', 'whole', 'plain', 'fresh', 'breast', 'rolled', 'ripe', 'skinless', 'boneless', 'brewed', 'roh', 'nature', 'naturell']
 // a few foods have an everyday kind that is not a general word: rice is usually white, an egg a whole one
 const STAPLE_FOR: Record<string, string[]> = { rice: ['white'], reis: ['poliert'], egg: ['whole'], eggs: ['whole'], ei: ['whole'] }
+// how it was made, never what it is
+const PREPARED = new Set(['raw', 'fresh', 'cooked', 'boiled', 'fried', 'baked', 'roasted', 'grilled', 'steamed', 'dried', 'frozen', 'canned', 'ground', 'gekocht', 'gekochtes', 'gekochte', 'gebraten', 'gegrillt', 'gebacken', 'frisch', 'frische', 'rohe', 'roh'])
 const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** `locale`: the person's language, so a record named in that language (Swiss database) ranks by that name. */
@@ -253,28 +255,35 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
     const tokens = (locale === 'vi' ? vietnameseTokens(picked) : picked).slice(0, 8)
     const like = (w: string) => sql`${foods.searchText} like ${'%' + escapeLike(w) + '%'}`
     // each word, or its English equivalent ("haferflocken" -> "oats"), must appear
-    const allTokens = sql.join(
+    // or the search as a whole is a name of its own: "fromage blanc" is no white cheese, "pomme de terre" no apple
+    const whole = words.length > 1 && locale && locale !== 'en' ? englishFor(key, locale) : []
+    const byWord = sql.join(
       tokens.map((t) => {
         const alts = englishFor(t, locale).map((a) => sql.join(a.split(' ').map(like), sql` and `))
         return alts.length ? sql`(${like(t)} or ${sql.join(alts.map((a) => sql`(${a})`), sql` or `)})` : like(t)
       }),
       sql` and `,
     )
+    const allTokens = whole.length ? sql`((${byWord}) or ${sql.join(whole.map((a) => sql`(${sql.join(a.split(' ').map(like), sql` and `)})`), sql` or `)})` : byWord
     // the same query in English, for ranking
-    const en = tokens.map((t) => englishFor(t, locale)[0] ?? t).join(' ')
+    const en = whole[0] ?? tokens.map((t) => englishFor(t, locale)[0] ?? t).join(' ')
     exact = sql`(${allTokens})`
     // trigram word similarity, so "protien" still finds "protein". The operator and not the function: only
     // the operator can use the trigram index (#118). Its limit is set below.
     alike = sql`((${allTokens}) or ${key} <% ${foods.searchText})`
-    const first = englishFor(tokens[0], locale)[0] ?? tokens[0]
+    // the word that names the food: in "2% milk" that is the milk, in "fried egg" the egg
+    const head = tokens.find((t) => !/^[\d%.,/]+$/.test(t) && !PREPARED.has(t)) ?? tokens[0]
+    const first = whole[0] ?? englishFor(head, locale)[0] ?? head
     const unusual = UNUSUAL.filter((w) => !key.includes(w.slice(0, 5)))
-    const staple = [...STAPLE, ...(STAPLE_FOR[tokens[0]] ?? [])].filter((w) => !key.includes(w))
+    const staple = [...STAPLE, ...(STAPLE_FOR[head] ?? [])].filter((w) => !key.includes(w))
     // names compared without commas, word by word: "chicken breast" is the start of "Chicken, breast, raw",
     // and "salmon" is not the start of "Salmonberries"
     const plain = sql`regexp_replace(${foods.searchText}, ',', '', 'g')`
     const startsWith = (w: string) => sql`${plain} ~ ${'^' + reEscape(w) + '(s|es)?\\M'}`
     order = [
       sql`(case when ${allTokens} then 1 else 0 end) desc`,
+      // among look-alikes the closest first, in coarse steps: "peanut buter" means the butter, not raw peanuts
+      sql`(case when ${allTokens} then 1 else round(word_similarity(${key}, ${foods.searchText})::numeric, 1) end) desc`,
       // lifters ask "which of these gives me the most protein for the calories?"
       ...(input.sort === 'protein' ? [proteinDensity] : []),
       // what this person actually eats beats any catalogue guess
@@ -285,7 +294,7 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
       // in French "pomme" is the name of an apple, not the start of "Pommes frites"
       sql`(case when ${locale && locale !== 'en' ? sql`lower(${locale === 'zh-Hant' ? sql`coalesce(${foods.names} ->> 'zh-Hant', ${foods.names} ->> 'zh-TW')` : sql`${foods.names} ->> ${locale}`}) ~ ${'^' + reEscape(input.q.trim().toLowerCase()) + '(s|es)?\\s*(,|\\(|$)'}` : sql`false`} then 3 when ${startsWith(key)} then 2 when ${startsWith(en)} then 1 else 0 end) desc`,
       // "milk whole" should list milk before "yogurt, whole milk": the name starts with the first word
-      sql`(case when ${startsWith(tokens[0])} or ${startsWith(first)} then 1 else 0 end) desc`,
+      sql`(case when ${startsWith(head)} or ${startsWith(first)} then 1 else 0 end) desc`,
       // the everyday form: "chicken" means a raw breast, "oats" rolled, "banana" ripe, not overripe
       ...(staple.length ? [sql`regexp_count(${foods.searchText}, ${'\\m(' + staple.join('|') + ')\\M'}) desc`] : []),
       sql`greatest(word_similarity(${key}, ${foods.searchText}), word_similarity(${en}, ${foods.searchText})) desc`,

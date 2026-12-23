@@ -7,10 +7,12 @@ import { weekOrder, weekStartOf } from '@/lib/week'
 import { useApp } from '@/components/AppProvider'
 import { SwipeRow } from '@/components/SwipeRow'
 import Icon from '@/components/Icon'
+import { ScanBox } from '@/components/ScanBox'
 import { SupplementLabel } from '@/components/SupplementParts'
 import { Empty, ErrorBox, Header, Sheet, Skeleton, Stepper, Switch, toast, errorText, Tip } from '@/components/ui'
 import { nativeRemindersAvailable, syncNativeReminders } from '@/lib/client/nativeReminders'
 import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
+import { normalizeBarcode, type BarcodeFormat } from '@/lib/barcode'
 import { addDays, localISO } from '@/lib/client/format'
 import { repeatIntakePayload } from '@/lib/client/supplements'
 import type { Intake, StackItem, Supplement } from '@/lib/client/types'
@@ -278,6 +280,31 @@ function FindSheet({ open, onClose, onOpen }: { open: boolean; onClose: () => vo
   const [dsld, setDsld] = useState<{ id: string; brand: string; name: string; offMarket: boolean }[] | null>(null)
   const [dsldBusy, setDsldBusy] = useState(false)
   const [dsldErr, setDsldErr] = useState<ApiError | null>(null)
+  const [scanning, setScanning] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+  const router = useRouter()
+  const busy = useRef(false)
+  // a known code opens the product, an unknown one the label form with the code filled in (#124)
+  async function lookup(raw: string, format?: BarcodeFormat) {
+    if (busy.current) return
+    const code = normalizeBarcode(raw, format)?.canonical
+    if (!code) return setNote(t('scan.invalid'))
+    busy.current = true
+    setNote(t('scan.searching', { code }))
+    try {
+      const res = await api<{ supplement: Supplement }>(`/api/v1/supplements/barcode/${code}`)
+      setNote(null)
+      setScanning(false)
+      onOpen(res.supplement)
+    } catch (e) {
+      if ((e as ApiError).status === 404) {
+        toast(t('supp.scanNew'))
+        router.push(`/supplements/new?barcode=${code}`)
+      } else setNote(errorText(e, t))
+    } finally {
+      busy.current = false
+    }
+  }
   useEffect(() => {
     const id = setTimeout(() => setDq(q.trim()), 250)
     return () => clearTimeout(id)
@@ -305,7 +332,13 @@ function FindSheet({ open, onClose, onOpen }: { open: boolean; onClose: () => vo
   }
   return (
     <Sheet open={open} onClose={onClose} title={t('supp.find')} full>
-      <input className="field on2 mb-3" type="search" enterKeyHint="search" autoFocus value={q} onChange={(e) => { setQ(e.target.value); setDsld(null) }} placeholder={t('supp.searchPlaceholder')} aria-label={t('supp.searchPlaceholder')} />
+      <div className="flex gap-2 mb-3">
+        <input className="field on2 flex-1" type="search" enterKeyHint="search" autoFocus value={q} onChange={(e) => { setQ(e.target.value); setDsld(null) }} placeholder={t('supp.searchPlaceholder')} aria-label={t('supp.searchPlaceholder')} />
+        <button type="button" className={'iconbtn self-center' + (scanning ? ' on' : '')} aria-pressed={scanning} aria-label={t('scan.title')} onClick={() => { setScanning((s) => !s); setNote(null) }}>
+          <Icon name="barcode" />
+        </button>
+      </div>
+      {open && scanning && <ScanBox onCode={(c, f) => void lookup(c, f)} note={note} />}
       <section className="sect-b mb-3">
         <Link href={`/supplements/new${q.trim() ? `?name=${encodeURIComponent(q.trim())}` : ''}`} className="lrow tap acc">
           <span className="lrow-i"><Icon name="plus" /></span>

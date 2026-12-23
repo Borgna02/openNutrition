@@ -1,0 +1,40 @@
+// What people really type: the other number of a word, British words, two typos in a name, how it was cooked
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { freshDb, signUp } from '../helpers'
+import { searchFoods, searchSchema, upsertFoods } from '@/modules/foods/service'
+import type { NormalizedFood } from '@/modules/sources/types'
+
+let h: Awaited<ReturnType<typeof freshDb>>
+let id: string
+const NAMES = [
+  'Peanuts, raw', 'Peanut butter, smooth style', 'Milk, reduced fat, fluid, 2% milkfat', 'Hot chocolate, made with 2% milk', 'Shrimp, raw', 'Fried eggplant', 'Egg, whole, cooked, fried',
+  'Mushrooms, white, raw', 'Watermelon, raw', 'Fast foods, beef sandwich, plain', 'Strawberries, raw', 'Pâté de foie, canned', 'Potato, raw', 'Apple, raw',
+]
+beforeAll(async () => {
+  h = await freshDb()
+  id = (await signUp('words')).id
+  const base = { brand: null, category: null, barcode: null, barcodeAliases: [], basisUnit: 'g' as const, nutrients: { energy: 100 }, nutrientFlags: {}, density: null, servings: [], defaultServingId: null, packageQuantity: null, packageUnit: null, ingredientsText: null, imageUrl: null, imageLicense: null, license: 'CC0', attribution: 'USDA', sourceUrl: null, language: 'en', qualityFlags: [], sourceUpdatedAt: null }
+  await upsertFoods(h.db, NAMES.map((name, i) => ({ ...base, source: 'usda', sourceId: `w${i}`, name })) as NormalizedFood[])
+})
+afterAll(() => h.close())
+
+const first = async (q: string, locale: string) => (await searchFoods(h.db, id, searchSchema.parse({ q }), locale)).items[0]?.name
+
+describe('food search, the words people type', () => {
+  it.each([
+    ['peanut buter', 'en', 'Peanut butter, smooth style'],
+    ['2% milk', 'en', 'Milk, reduced fat, fluid, 2% milkfat'],
+    ['prawns', 'en', 'Shrimp, raw'],
+    ['fried egg', 'en', 'Egg, whole, cooked, fried'],
+    ['champignon', 'fr', 'Mushrooms, white, raw'],
+    ['fraise', 'fr', 'Strawberries, raw'],
+    ['sandía', 'es', 'Watermelon, raw'],
+    ['melancias', 'pt', 'Watermelon, raw'],
+    ['pomme de terre', 'fr', 'Potato, raw'],
+    ['pomme', 'fr', 'Apple, raw'],
+    // English keeps its own words: pâté is not French pasta
+    ['pate', 'en', 'Pâté de foie, canned'],
+  ])('%s (%s) finds %s', async (q, locale, name) => {
+    expect(await first(q, locale)).toBe(name)
+  })
+})

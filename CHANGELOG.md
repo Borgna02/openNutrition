@@ -28,6 +28,8 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Bars instead of rings on Today, if you like them better: Settings, Today screen. (#167, thanks @alfredayeye)
 - Recipes show what each ingredient brings. (#144, thanks @Tomikbobi)
 - "Add your own supplement" is at the top of the supplement search and keeps the name you typed.
+- The food search knows more everyday words in German, French, Italian, Spanish and Portuguese, one or many of something, and British names like prawns. A typo in a two-word name finds the right food.
+- Scan a supplement: a known barcode opens it, a new one starts the label form with the code filled in. The form can also add the energy its macros add up to. (#124)
 - "Show more" in the food search adds to the list instead of replacing it.
 - Meal photos split a mixed dish into its ingredients, and plain foods come first when matching. (#103 and #104 by @jeroenwjb, thanks!)
 - "Describe a meal" works out calories and macros step by step before it answers.

@@ -15,7 +15,7 @@ import { FoodSheet, logLast, sheetFoodFromFood, type SheetFood } from './FoodShe
 import Icon from './Icon'
 import { undoToast, type Logged } from './undo'
 import { OwnResults, Recipes, SavedMeals, useOwnHits, useOwnLists } from './OwnMeals'
-import { Empty, ErrorBox, NumberInput, Segmented, Sheet, Skeleton, toast, errorText, Tip } from './ui'
+import { Empty, ErrorBox, Segmented, Sheet, Skeleton, toast, errorText, Tip } from './ui'
 import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
 import { localISO } from '@/lib/client/format'
 import { nutrientsFor } from '@/lib/nutrients/calc'

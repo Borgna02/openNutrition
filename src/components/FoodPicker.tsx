@@ -6,9 +6,9 @@ import type { Food } from '@/lib/client/types'
 import { api, ApiError, useApi } from '@/lib/client/api'
 import { normalizeBarcode, type BarcodeFormat } from '@/lib/barcode'
 import { useApp } from './AppProvider'
-import { BarcodeScanner } from './BarcodeScanner'
 import { FoodRow } from './FoodRow'
 import Icon from './Icon'
+import { ScanBox } from './ScanBox'
 import { Empty, Sheet, Skeleton } from './ui'
 
 export function FoodPicker({ open, onClose, onPick, initialQuery = '', scan = false }: { open: boolean; onClose: () => void; onPick: (f: Food) => void; initialQuery?: string; scan?: boolean }) {
@@ -25,7 +25,6 @@ function PickerBody({ initialQuery, onPick, scan }: { initialQuery: string; onPi
   const [q, setQ] = useState(initialQuery)
   const [dq, setDq] = useState(initialQuery)
   const [scanning, setScanning] = useState(false)
-  const [code, setCode] = useState('')
   const [note, setNote] = useState<string | null>(null)
   const busy = useRef(false)
   useEffect(() => {
@@ -71,14 +70,7 @@ function PickerBody({ initialQuery, onPick, scan }: { initialQuery: string; onPi
         )}
       </div>
       {scanning && (
-        <div className="card !bg-surface mb-3">
-          <BarcodeScanner onDetected={(c, f) => void lookup(c, f)} paused={false} />
-          <form className="flex gap-2 mt-3" onSubmit={(e) => { e.preventDefault(); void lookup(code) }}>
-            <input className="field on2 flex-1 num" inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value.replace(/[^\d]/g, ''))} placeholder={t('scan.manual')} aria-label={t('scan.manual')} />
-            <button className="btn tinted !w-auto px-4" disabled={code.length < 8}>{t('scan.lookup')}</button>
-          </form>
-          {note && <p className="small muted mt-2" role="status">{note}</p>}
-        </div>
+        <ScanBox onCode={(c, f) => void lookup(c, f)} note={note} />
       )}
       {r.loading && <Skeleton h={56} />}
       {r.data && r.data.items.length === 0 && <Empty icon="magnifier" title={t('add.noResults')} />}

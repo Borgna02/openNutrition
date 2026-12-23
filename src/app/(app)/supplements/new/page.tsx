@@ -3,12 +3,15 @@
 // itself, the weight of a chemical form, or another ingredient. Compound weights are turned
 // into elemental amounts only for exactly defined forms (server side, marked "calculated").
 import { uuid } from '@/lib/client/uuid'
+import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { useApp } from '@/components/AppProvider'
 import Icon from '@/components/Icon'
-import { Header, NumberInput, toast, errorText } from '@/components/ui'
+import { ScanBox } from '@/components/ScanBox'
+import { Header, NumberInput, Sheet, toast, errorText } from '@/components/ui'
 import { api, invalidate, useApi } from '@/lib/client/api'
+import { normalizeBarcode, type BarcodeFormat } from '@/lib/barcode'
 import { NUTRIENTS } from '@/lib/nutrients/registry'
 import { elementalFromCompoundPreview } from '@/components/compoundPreview'
 import type { MessageKey } from '@/i18n'
@@ -53,7 +56,12 @@ export default function NewSupplementPage() {
   const [servingQty, setServingQty] = useState<number | null>(1)
   const [servingUnit, setServingUnit] = useState('capsule')
   const [servingWeight, setServingWeight] = useState<number | null>(null)
-  const [barcode, setBarcode] = useState('')
+  const [barcode, setBarcode] = useState(() => (params.get('barcode') ?? '').replace(/[^\d]/g, '').slice(0, 14))
+  const [scanning, setScanning] = useState(false)
+  const [scanNote, setScanNote] = useState<string | null>(null)
+  // says at once when the code already belongs to a product (#124)
+  const known = useApi<{ supplement: Supplement }>(normalizeBarcode(barcode) ? `/api/v1/supplements/barcode/${barcode}` : null)
+  const taken = known.data && known.data.supplement.id !== editId ? known.data.supplement : null
   const [ings, setIngs] = useState<IngRow[]>([blank()])
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -102,6 +110,28 @@ export default function NewSupplementPage() {
   }
 
   const set = (key: string, patch: Partial<IngRow>) => setIngs((s) => s.map((x) => (x.key === key ? { ...x, ...patch } : x)))
+
+  function scanned(raw: string, format?: BarcodeFormat) {
+    const code = normalizeBarcode(raw, format)?.canonical
+    if (!code) return setScanNote(t('scan.invalid'))
+    setBarcode(code)
+    setScanNote(null)
+    setScanning(false)
+  }
+
+  // the energy the three macros add up to, offered while the label has none of its own (#124)
+  const grams = (code: string) => {
+    const i = ings.find((x) => x.amountBasis === 'nutrient' && x.nutrientCode === code)
+    return !i || i.amount === null ? null : i.unit === 'g' ? i.amount : i.unit === 'mg' ? i.amount / 1000 : null
+  }
+  const [protein, carbs, fat] = ['protein', 'carbohydrate', 'fat'].map(grams)
+  const hasEnergy = ings.some((i) => i.nutrientCode === 'energy' && i.amount !== null)
+  const macroEnergy = !hasEnergy && protein !== null && carbs !== null && fat !== null ? Math.round(protein * 4 + carbs * 4 + fat * 9) : 0
+  const addEnergy = () =>
+    setIngs((s) => [
+      ...s.filter((i) => i.nutrientCode !== 'energy'),
+      { ...blank(), name: t('nutrient.energy'), amount: macroEnergy, unit: 'kcal', nutrientCode: 'energy' },
+    ])
 
   async function save() {
     setBusy(true)
@@ -181,10 +211,18 @@ export default function NewSupplementPage() {
           </div>
           <div>
             <label className="lbl" htmlFor="s-bc">{t('supp.barcode')}</label>
-            <input id="s-bc" className="field on2" inputMode="numeric" value={barcode} onChange={(e) => setBarcode(e.target.value.replace(/[^\d]/g, ''))} placeholder={t('common.optional')} />
+            <div className="flex gap-2">
+              <input id="s-bc" className="field on2 flex-1" inputMode="numeric" value={barcode} onChange={(e) => setBarcode(e.target.value.replace(/[^\d]/g, ''))} placeholder={t('common.optional')} />
+              <button type="button" className="iconbtn flex-none self-center" aria-label={t('scan.title')} onClick={() => { setScanNote(null); setScanning(true) }}><Icon name="barcode" /></button>
+            </div>
+            {taken && <Link href={`/supplements?product=${taken.id}`} className="small text-acc-ink block mt-2">{t('supp.codeTaken', { name: taken.name })}</Link>}
           </div>
         </div>
       </div>
+
+      <Sheet open={scanning} onClose={() => setScanning(false)} title={t('scan.title')}>
+        {scanning && <ScanBox onCode={scanned} note={scanNote} />}
+      </Sheet>
 
       <div className="sec-t"><span>{t('supp.ingredients')}</span></div>
       {ings.map((i) => {
@@ -228,6 +266,7 @@ export default function NewSupplementPage() {
         )
       })}
       <button className="btn plain mb-3" onClick={() => setIngs((s) => [...s, blank()])}><Icon name="plusCircle" /> {t('supp.addIngredient')}</button>
+      {macroEnergy > 0 && <button className="btn tinted mb-3" onClick={addEnergy}><Icon name="flame" /> {t('supp.energyFromMacros', { kcal: fmt.energy(macroEnergy) })}</button>}
       <p className="small muted mb-3">{t('supp.noMedical')}</p>
       <button className="btn primary" onClick={save} disabled={busy || !name.trim() || !servingQty || (!!editId && !filled)}>{t('common.save')}</button>
       {editId && <button className="btn danger mt-2" onClick={remove} disabled={busy || !filled}><Icon name="trash" /> {t('common.delete')}</button>}
