@@ -25,6 +25,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Search and Today stay quick with a year of meals.
 - Tabs and buttons no longer run into each other on small phones or with large text, and the bar is slimmer on a phone held sideways.
 - Editing or copying a product keeps its vitamins, minerals, alcohol and further portions. Drinks have a field for % vol. (#116)
+- Editing a recipe shows an ingredient whose food was deleted, instead of dropping it when you save.
 - Undo after every way of logging food and drinks. Offline too, except for a copied day or meal.
 - The first start ends at your first meal, with everyday foods to tap. A slip in height or weight is named.
 - A scanned product starts with the portion you had last time, and favourites have the + too.

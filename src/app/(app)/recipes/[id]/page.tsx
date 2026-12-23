@@ -105,9 +105,9 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   const [busy, setBusy] = useState(false)
   // a recipe link: lines we could not match wait here until a food is picked for them
   const [link, setLink] = useState('')
-  // in a copy, an ingredient whose food has since been deleted waits there too: it must not drop out unseen
+  // an ingredient whose food has since been deleted waits there too: it must not drop out unseen on save
   const [unplaced, setUnplaced] = useState<Unplaced[]>(() =>
-    (copyOf?.ingredients ?? []).filter((i) => !i.foodId).map((i) => ({ line: `${i.amount} ${unitOptions({ ...i.snapshot }, t, imperial).find((u) => u.value === i.unit)?.label ?? i.unit} ${i.name}`, query: i.name, amount: i.amount, unit: i.unit })),
+    (base?.ingredients ?? []).filter((i) => !i.foodId).map((i) => ({ line: `${i.amount} ${unitOptions({ ...i.snapshot }, t, imperial).find((u) => u.value === i.unit)?.label ?? i.unit} ${i.name}`, query: i.name, amount: i.amount, unit: i.unit })),
   )
   const [placing, setPlacing] = useState<Unplaced | null>(null)
   const [source, setSource] = useState<string | null>(copyOf?.notes ?? null)

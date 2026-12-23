@@ -57,4 +57,7 @@ test('Duplicate under Log when a recipe is opened in the list', async ({ page })
   await page.getByRole('button', { name: 'Find', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: /^Gone saffron spare/ }).click()
   await expect(page.getByRole('textbox', { name: 'Amount' }).last()).toHaveValue('5')
+  // the same when the recipe itself is edited
+  await page.goto(`/recipes/${(await long.json()).recipe.id}`)
+  await expect(page.getByText('5 g Gone saffron')).toBeVisible()
 })
