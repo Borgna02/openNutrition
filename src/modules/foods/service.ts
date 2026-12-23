@@ -6,7 +6,7 @@ import type { Db } from '@/db'
 import { diaryEntries, foodBarcodes, foods, recentSearches } from '@/db/schema'
 import { allBarcodeKeys, normalizeBarcode, type BarcodeFormat } from '@/lib/barcode'
 import { cleanNutrients, completeness } from '@/lib/nutrients/registry'
-import { energyLooksInconsistent } from '@/lib/nutrients/calc'
+import { energyLooksInconsistent, type Serving } from '@/lib/nutrients/calc'
 import { HttpError, notFound } from '@/server/http'
 import type { User } from '@/server/session'
 import { LICENSES } from '../sources/licenses'
@@ -654,6 +654,20 @@ async function ownFood(db: Db, user: User, id: string) {
   return f
 }
 
+/**
+ * Portions keep their id through an edit: "2 × s1" in a diary's last portion must never turn into another
+ * portion because one before it was taken out. A portion with the same name is the same one, resized.
+ */
+export function sameServingIds<S extends { label: string }>(before: Serving[], next: S[]): (S & { id: string })[] {
+  const free = [...before]
+  const kept = next.map((s) => {
+    const i = free.findIndex((b) => b.label === s.label)
+    return i < 0 ? null : free.splice(i, 1)[0].id
+  })
+  let n = Math.max(0, ...before.map((b) => Number(/^s(\d+)$/.exec(b.id)?.[1] ?? 0)))
+  return next.map((s, i) => ({ ...s, id: kept[i] ?? `s${++n}` }))
+}
+
 /** Change a product you added. Others see the change after review again, unless an admin made it. */
 export async function updateContribution(db: Db, user: User, id: string, input: z.infer<typeof contributionSchema>): Promise<Food> {
   const before = await ownFood(db, user, id)
@@ -666,7 +680,7 @@ export async function updateContribution(db: Db, user: User, id: string, input: 
   }
   const nutrients = cleanNutrients(input.nutrients)
   if (nutrients.energy === undefined) throw new HttpError(400, 'energy_required', 'Energy (kcal) is required')
-  const servings = input.servings.map((s, i) => ({ id: `s${i + 1}`, ...s }))
+  const servings = sameServingIds(before.servings, input.servings)
   const [row] = await db
     .update(foods)
     .set({

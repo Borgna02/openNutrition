@@ -130,7 +130,7 @@ test('#10 a bold swatch and your own ring colour are saved', async ({ page }) =>
 
 test('own products: edit and delete from the food sheet (Discord)', async ({ page }) => {
   await account(page, 'own')
-  const r = await page.request.post('/api/v1/foods', { data: { name: 'Protein bar Zeta', basisUnit: 'g', nutrients: { energy: 380, protein: 30 }, servings: [] } })
+  const r = await page.request.post('/api/v1/foods', { data: { name: 'Protein bar Zeta', basisUnit: 'g', nutrients: { energy: 380, protein: 30, iron: 4 }, servings: [{ label: 'bar', quantity: 45, unit: 'g' }, { label: 'box', quantity: 540, unit: 'g' }] } })
   const id = (await r.json()).food.id
   await page.goto(`/contribute?edit=${id}`)
   await expect(page.getByRole('heading', { name: 'Edit your product' })).toBeVisible()
@@ -139,6 +139,10 @@ test('own products: edit and delete from the food sheet (Discord)', async ({ pag
   await page.locator('#c-name').fill('Protein bar Zeta 2')
   await page.getByRole('button', { name: 'Save product' }).click()
   await expect.poll(async () => (await (await page.request.get(`/api/v1/foods/${id}`)).json()).food?.name).toBe('Protein bar Zeta 2')
+  // what the form does not show is still there
+  const kept = (await (await page.request.get(`/api/v1/foods/${id}`)).json()).food
+  expect(kept.nutrients).toEqual({ energy: 380, protein: 30, iron: 4 })
+  expect(kept.servings.map((x: { label: string }) => x.label)).toEqual(['bar', 'box'])
   await page.goto(`/contribute?edit=${id}`)
   await expect(page.locator('#c-name')).toHaveValue('Protein bar Zeta 2')
   page.once('dialog', (d) => void d.accept())

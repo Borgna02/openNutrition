@@ -14,10 +14,7 @@ import type { FoodSourceAdapter, NormalizedFood } from './types'
 import { ProviderError } from './types'
 import { allergensFromTags } from '@/lib/allergens'
 import type { FoodScores } from '@/db/schema'
-import { SODIUM_TO_SALT } from '@/lib/nutrients/units'
-
-/** grams of ethanol in a millilitre */
-const ETHANOL_G_PER_ML = 0.789
+import { ALCOHOL_G_PER_ML, SODIUM_TO_SALT } from '@/lib/nutrients/units'
 
 /** OFF nutriment key -> [our code, factor from OFF's stored unit]. OFF stores _100g values in grams (energy in kcal/kJ). */
 const OFF_MAP: Record<string, [NutrientCode, number]> = {
@@ -178,7 +175,7 @@ export function offAlcohol(nm: Record<string, any>): number | null {
   const vol = num(nm.alcohol_100g) ?? num(nm.alcohol_value) ?? num(nm.alcohol)
   if (vol === null || vol <= 0 || vol > 100) return null
   if (!String(nm.alcohol_unit ?? '% vol').includes('%')) return null
-  return Math.round(vol * ETHANOL_G_PER_ML * 100) / 100
+  return Math.round(vol * ALCOHOL_G_PER_ML * 100) / 100
 }
 
 function isLiquid(p: any): boolean {

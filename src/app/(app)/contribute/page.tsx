@@ -11,6 +11,7 @@ import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
 import { goBack, localISO } from '@/lib/client/format'
 import type { Food } from '@/lib/client/types'
 import type { MessageKey } from '@/i18n'
+import { fromForm, keepServings, toForm } from '@/lib/client/productForm'
 import { SODIUM_TO_SALT } from '@/lib/nutrients/units'
 
 // EU labels state salt; we store sodium (salt / 2.5).
@@ -23,6 +24,7 @@ const FIELDS: { key: string; unit: string }[] = [
   { key: 'fibre', unit: 'g' },
   { key: 'protein', unit: 'g' },
   { key: 'salt', unit: 'g' },
+  { key: 'alcohol', unit: 'g' },
 ]
 
 export default function ContributePage() {
@@ -60,12 +62,7 @@ export default function ContributePage() {
     setBrand(f.brand ?? '')
     setBarcode(f.barcode ?? '')
     if (f.basisUnit === 'g' || f.basisUnit === 'ml') setBasis(f.basisUnit)
-    const v: Record<string, number | null> = {}
-    for (const fld of FIELDS) {
-      const n = fld.key === 'salt' ? (f.nutrients.sodium !== undefined ? (f.nutrients.sodium / 1000) * 2.5 : undefined) : f.nutrients[fld.key as keyof typeof f.nutrients]
-      v[fld.key] = n === undefined ? null : fld.key === 'energy' && user.energyUnit === 'kj' ? Math.round(n * 4.184) : Math.round(n * 100) / 100
-    }
-    setVals(v)
+    setVals(toForm(f.nutrients, { kj: user.energyUnit === 'kj', basis: f.basisUnit === 'ml' ? 'ml' : 'g' }))
     const s = f.servings?.[0]
     if (s && s.unit !== 'serving') {
       setServingLabel(s.label)
@@ -105,7 +102,8 @@ export default function ContributePage() {
         const v = f.key === 'salt' ? (n.sodium !== undefined ? (n.sodium * SODIUM_TO_SALT) / 1000 : undefined) : f.key === 'energy' && n.energy !== undefined && kj ? n.energy * 4.184 : n[f.key]
         next[f.key] = v === undefined ? null : Math.round(v * 10) / 10
       }
-      setVals(next)
+      // a label rarely repeats the alcohol in its table: what was typed stays
+      setVals((s) => ({ ...next, alcohol: s.alcohol ?? null }))
       // values per serving without a printed weight: the form asks for the weight
       setPer(label.perServing ? 'serving' : '100')
       setBasis(label.basisUnit)
@@ -125,16 +123,9 @@ export default function ContributePage() {
     e.preventDefault()
     setBusy(true)
     setError(null)
-    const nutrients: Record<string, number> = {}
-    const k = per === 'serving' && servingSize ? 100 / servingSize : 1
-    for (const f of FIELDS) {
-      const raw = vals[f.key]
-      if (raw === null || raw === undefined) continue
-      const v = raw * k
-      if (f.key === 'salt') nutrients.sodium = (v / 2.5) * 1000
-      else if (f.key === 'energy') nutrients.energy = kj ? v / 4.184 : v
-      else nutrients[f.key] = v
-    }
+    // what the form does not show (vitamins, further portions) stays as it was
+    const from = existing.data?.food ?? null
+    const nutrients = fromForm(vals, { kj, basis, serving: per === 'serving' ? servingSize : null, from })
     try {
       const r = await api<{ food: Food }>(editId ? `/api/v1/foods/${editId}` : '/api/v1/foods', {
         method: editId ? 'PUT' : 'POST',
@@ -144,7 +135,9 @@ export default function ContributePage() {
           barcode: barcode.trim() || null,
           basisUnit: basis,
           nutrients,
-          servings: servingSize ? [{ label: servingLabel.trim() || t('food.servingLabel'), quantity: servingSize, unit: basis }] : [],
+          servings: keepServings(servingSize ? { label: servingLabel.trim() || t('food.servingLabel'), quantity: servingSize, unit: basis } : null, from),
+          density: from?.density ?? null,
+          category: from?.category ?? null,
           packageQuantity: pkg,
           ...(copyId ? { copyOf: copyId } : {}),
         },
@@ -212,10 +205,10 @@ export default function ContributePage() {
             </div>
           )}
           <div className="form-grid">
-            {FIELDS.map((f) => (
+            {FIELDS.filter((f) => f.key !== 'alcohol' || basis === 'ml' || vals.alcohol != null).map((f) => (
               <div key={f.key}>
                 <label className="lbl" htmlFor={'c-' + f.key}>
-                  {t(`nutrient.${f.key}` as MessageKey)} ({f.key === 'energy' && kj ? 'kJ' : f.unit})
+                  {t(`nutrient.${f.key}` as MessageKey)} ({f.key === 'energy' && kj ? 'kJ' : f.key === 'alcohol' && basis === 'ml' ? '% vol' : f.unit})
                 </label>
                 <NumberInput id={'c-' + f.key} className="field on2" value={vals[f.key] ?? null} onChange={(v) => setVals((s) => ({ ...s, [f.key]: v }))} placeholder={t('common.unknown')} />
               </div>
