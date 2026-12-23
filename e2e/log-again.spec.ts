@@ -101,7 +101,7 @@ test('Undo after the food sheet and after a saved meal', async () => {
 test('the + on a recipe logs one portion and stays on the list', async () => {
   await page.goto(`/add?date=${today}&meal=dinner`)
   await page.getByRole('radio', { name: 'Recipes' }).click()
-  await page.getByRole('button', { name: /^Log Lentil stew again/ }).click()
+  await page.getByRole('button', { name: /^Log Lentil stew: / }).click()
   await expect.poll(async () => {
     const d = (await (await page.request.get(`/api/v1/diary/${today}`)).json()) as { meals: { id: string; entries: { name: string; nutrients: { energy: number } }[] }[] }
     return d.meals.find((m) => m.id === 'dinner')?.entries.map((e) => [e.name, Math.round(e.nutrients.energy)])
