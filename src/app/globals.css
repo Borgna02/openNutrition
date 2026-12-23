@@ -503,6 +503,13 @@ textarea.field { min-height: 92px; resize: vertical; line-height: 1.42; }
 /* next to the rings on a small phone a cut-off word helps nobody: the icon stays, a screen reader still reads the word */
 @container ov-side (max-width: 11rem) { .ov-side .ov-stat dt > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
 .ov-side .ov-v span { font-size: 0.75rem; }
+/* the goals as flat bars instead of rings (#167) */
+.ov-bars { margin-top: 14px; display: grid; gap: 12px; }
+.ov-bars .ov-stat { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 5px 8px; }
+.ov-bars .ov-stat dt { font-size: 0.9375rem; color: var(--label); }
+.ov-bars .ov-v { margin-top: 0; }
+.ov-bars .ov-v b { font-size: 1.0625rem; }
+.ov-bars .ov-bar { grid-column: 1 / -1; margin: 0; }
 .wk-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin: -6px -4px 12px; }
 .wk-d { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 6px 0 7px; border-radius: 12px; cursor: pointer; transition: background var(--fast); }
 .wk-d:active { background: var(--surface); }

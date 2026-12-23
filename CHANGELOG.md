@@ -23,6 +23,11 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Protein, carbs and fat next to the calories in every food list, on your recipes, saved meals and the meals on Today. (idea from Discord, thanks!)
 - One tap less: the + for "same portion again" is on search results you have eaten before, on recipes (one portion) and on saved meals. Tap a saved meal to rename or tag it.
 - Undo after every way of logging food, also offline.
+- A scanned product starts with the portion you had last time, and favourites have the + too.
+- A quick entry with a wrong name or number can be corrected from the diary. (#116, thanks @Borgna02)
+- Bars instead of rings on Today, if you like them better: Settings, Today screen. (#167, thanks @alfredayeye)
+- Recipes show what each ingredient brings. (#144, thanks @Tomikbobi)
+- "Add your own supplement" is at the top of the supplement search and keeps the name you typed.
 - "Show more" in the food search adds to the list instead of replacing it.
 - Meal photos split a mixed dish into its ingredients, and plain foods come first when matching. (#103 and #104 by @jeroenwjb, thanks!)
 - "Describe a meal" works out calories and macros step by step before it answers.

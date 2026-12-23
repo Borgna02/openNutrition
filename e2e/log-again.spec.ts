@@ -87,3 +87,17 @@ test('the + on a recipe logs one portion and stays on the list', async () => {
   await expect(page.getByRole('radio', { name: 'Recipes' })).toBeVisible()
   await undo()
 })
+
+test('a quick entry with a wrong number is corrected from the diary', async () => {
+  await page.request.post('/api/v1/diary/entries', { data: { date: today, mealSlot: 'snacks', custom: { name: 'Cak', nutrients: { energy: 40, fibre: 2 } }, amount: 1, unit: 'serving', sourceKind: 'custom', estimated: true } })
+  await page.goto('/')
+  await page.locator('section[aria-label="Snacks"]').getByRole('button', { name: /Cak/ }).first().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Correct name or numbers' }).click()
+  const form = page.getByRole('dialog').filter({ hasText: 'Correct name or numbers' })
+  await form.getByLabel('Name').fill('Cake')
+  await form.getByLabel('Energy').fill('400')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(page.locator('section[aria-label="Snacks"]').getByRole('button', { name: /Cake.*400/s }).first()).toBeVisible()
+  const d = await (await page.request.get(`/api/v1/diary/${today}`)).json()
+  expect(d.meals.find((m: { id: string }) => m.id === 'snacks').entries[0].nutrients).toMatchObject({ energy: 400, fibre: 2 })
+})

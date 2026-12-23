@@ -41,6 +41,8 @@ const clientSnapshot = z.object({
   attribution: z.string().max(300).nullish(),
 })
 
+const customSchema = z.object({ name: z.string().trim().min(1).max(200), nutrients: z.record(z.string(), z.number().min(0).max(100000)) })
+
 export const addEntrySchema = z.object({
   date: isoDate,
   mealSlot: z.string().min(1).max(32),
@@ -50,7 +52,7 @@ export const addEntrySchema = z.object({
   foodId: z.uuid().nullish(),
   recipeId: z.uuid().nullish(),
   /** Quick entry: name + nutrients for the whole portion, logged as 1 serving. */
-  custom: z.object({ name: z.string().trim().min(1).max(200), nutrients: z.record(z.string(), z.number().min(0).max(100000)) }).nullish(),
+  custom: customSchema.nullish(),
   snapshot: clientSnapshot.nullish(),
   estimated: z.boolean().default(false),
   note: z.string().max(500).nullish(),
@@ -205,6 +207,8 @@ export const updateEntrySchema = z.object({
   date: isoDate.optional(),
   note: z.string().max(500).nullish(),
   estimated: z.boolean().optional(),
+  /** a new name and numbers for one serving, for an entry typed by hand (#116) */
+  custom: customSchema.optional(),
 })
 
 export async function updateEntry(db: Db, user: User, id: string, input: z.infer<typeof updateEntrySchema>): Promise<DiaryEntry> {
@@ -212,7 +216,10 @@ export async function updateEntry(db: Db, user: User, id: string, input: z.infer
   if (input.mealSlot) assertSlot(user, input.mealSlot)
   const amount = input.amount ?? e.amount
   const u = input.unit ?? e.unit
-  const computed = input.amount !== undefined || input.unit !== undefined ? computeEntry(e.snapshot, amount, u) : {}
+  // the numbers of a catalogue food or a recipe are not the diary's to change
+  if (input.custom && (e.foodId || e.recipeId || e.snapshot.basisUnit !== 'serving')) throw new HttpError(400, 'not_custom', 'Only an entry typed by hand can get other numbers')
+  const snapshot = input.custom ? { ...e.snapshot, name: input.custom.name, nutrients: cleanNutrients(input.custom.nutrients), flags: {} } : e.snapshot
+  const computed = input.amount !== undefined || input.unit !== undefined || input.custom ? { ...computeEntry(snapshot, amount, u), snapshot, name: input.custom?.name ?? e.name } : {}
   const [row] = await db
     .update(diaryEntries)
     .set({

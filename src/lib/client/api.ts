@@ -42,7 +42,7 @@ function previewFor(method: string, path: string, body: unknown, hint: Opts['hin
     return p?.kind === 'entry' ? { ...p, savedMealId: id(/saved-meals\/([^/]+)/) } : p
   }
   if (method === 'DELETE' && /\/diary\/entries\//.test(path)) return { kind: 'remove', id: id(/entries\/([^/]+)/) }
-  if (method === 'PATCH' && /\/diary\/entries\//.test(path)) return { kind: 'patch', id: id(/entries\/([^/]+)/), amount: b.amount as number, unit: b.unit as string, mealSlot: b.mealSlot as string }
+  if (method === 'PATCH' && /\/diary\/entries\//.test(path)) return { kind: 'patch', id: id(/entries\/([^/]+)/), amount: b.amount as number, unit: b.unit as string, mealSlot: b.mealSlot as string, custom: b.custom as { name: string; nutrients: NutrientMap } | undefined }
   if (path.endsWith('/duplicate')) return { kind: 'duplicate', id: id(/entries\/([^/]+)\/duplicate/) }
   if (method === 'POST' && path === '/api/v1/intakes') return { kind: 'intake', date: b.date as string, supplementId: b.supplementId as string, time: b.scheduledTime as string | undefined }
   if (method === 'POST' && path === '/api/v1/fasts') return { kind: 'fast-start', startedAt: (b.startedAt as string) ?? new Date().toISOString(), endedAt: (b.endedAt as string) ?? null, goalHours: (b.goalHours as number) ?? null }

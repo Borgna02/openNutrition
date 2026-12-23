@@ -9,11 +9,12 @@ import { FoodPicker } from '@/components/FoodPicker'
 import { TagField, useKnownTags } from '@/components/TagField'
 import { NutrientRows } from '@/components/NutrientRows'
 import Icon from '@/components/Icon'
+import { Macros } from '@/components/Macros'
 import { ErrorBox, Header, NumberInput, Skeleton, toast, errorText } from '@/components/ui'
 import { defaultAmount, unitOptions } from '@/components/units'
 import { sheetFoodFromFood } from '@/components/FoodSheet'
 import { api, invalidate, useApi } from '@/lib/client/api'
-import { computeRecipe, type NutritionBasis } from '@/lib/nutrients/calc'
+import { computeRecipe, nutrientsFor, type NutritionBasis } from '@/lib/nutrients/calc'
 import { CORE_CODES } from '@/lib/nutrients/registry'
 import { addTags } from '@/lib/tags'
 import type { Day, Food } from '@/lib/client/types'
@@ -140,6 +141,15 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
     }
   }, [ings, servings, cooked])
 
+  /** what one ingredient brings, as amounts are typed (#144) */
+  const partOf = (i: Ing) => {
+    try {
+      return i.amount ? nutrientsFor(i.basis, { amount: i.amount, unit: i.unit }).nutrients : null
+    } catch {
+      return null
+    }
+  }
+
   function add(f: Food) {
     const basis = sheetFoodFromFood(f).basis
     const d = defaultAmount(basis, imperial)
@@ -225,12 +235,15 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
 
       <div className="sec-t"><span>{t('recipe.ingredients')}</span></div>
       <section className="sect-b mb-3">
-        {ings.map((i) => (
+        {ings.map((i) => {
+          const part = partOf(i)
+          return (
           <div key={i.key} className="lrow flex-wrap">
             <span className="lrow-m basis-full">
               <span className="lrow-t clamp2">{i.name}</span>
               {(i.brand || i.line) && <span className="lrow-s truncate">{[i.line ? `“${i.line}”` : null, i.brand].filter(Boolean).join(' · ')}</span>}
               {!i.amount && <span className="lrow-s miss">{t('recipe.setAmount')}</span>}
+              {part && <Macros n={part} lead={part.energy !== undefined ? fmt.energy(part.energy) : '?'} />}
             </span>
             <div className="flex gap-2 w-full items-center">
               <NumberInput className="field on2 !py-2" value={i.amount} onChange={(v) => setIngs((s) => s.map((x) => (x.key === i.key ? { ...x, amount: v } : x)))} ariaLabel={t('food.amount')} />
@@ -240,7 +253,8 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
               <button className="iconbtn flex-none" onClick={() => setIngs((s) => s.filter((x) => x.key !== i.key))} aria-label={t('common.delete')}><Icon name="trash" /></button>
             </div>
           </div>
-        ))}
+          )
+        })}
         <button className="lrow tap text-acc-ink" data-tour="recipe-add" onClick={() => setPicking(true)}><Icon name="plusCircle" /> <span className="lrow-t">{t('recipe.addIngredient')}</span></button>
       </section>
       {unplaced.length > 0 && (

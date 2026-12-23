@@ -226,7 +226,7 @@ export const updateMeSchema = z.object({
         .optional(),
       /** Today's overview card (#100): extra tiles and the "More nutrients" list; junk dropped, null (or nothing changed) = the default */
       overview: z
-        .object({ tiles: z.array(z.string().max(40)).max(24), more: z.array(z.string().max(40)).max(120).optional(), compact: z.boolean().optional() })
+        .object({ tiles: z.array(z.string().max(40)).max(24), more: z.array(z.string().max(40)).max(120).optional(), compact: z.boolean().optional(), bars: z.boolean().optional() })
         .transform((v) => cleanOverview(v))
         .nullable()
         .optional(),

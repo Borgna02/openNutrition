@@ -10,6 +10,7 @@ import { useApp } from './AppProvider'
 import { SwipeRow } from './SwipeRow'
 import { FoodRow } from './FoodRow'
 import { DescribeSheet } from './DescribeSheet'
+import { QuickSheet } from './QuickSheet'
 import { FoodSheet, logLast, sheetFoodFromFood, type SheetFood } from './FoodSheet'
 import Icon from './Icon'
 import { undoToast, type Logged } from './undo'
@@ -539,61 +540,5 @@ function AverageBody({ onClose, date, meal, slot }: { onClose: () => void; date:
         <button className="btn primary" disabled={busy} onClick={() => void save()}>{t('food.log')}</button>
       </div>
     </>
-  )
-}
-
-/** A quick entry: a name and the numbers off a menu or a packet, for the whole portion. */
-function QuickSheet({ open, onClose, date, meal }: { open: boolean; onClose: () => void; date: string; meal: string }) {
-  const { t, user } = useApp()
-  const router = useRouter()
-  const [name, setName] = useState('')
-  const [vals, setVals] = useState<Record<string, number | null>>({ energy: null, protein: null, carbohydrate: null, fat: null })
-  const [busy, setBusy] = useState(false)
-  const kj = user.energyUnit === 'kj'
-  // 4 kcal per g protein and carbs, 9 per g fat, when the energy was left empty
-  // only with all three: a missing one is unknown, not zero
-  const fromMacros = vals.energy === null && vals.protein !== null && vals.carbohydrate !== null && vals.fat !== null ? Math.round(vals.protein * 4 + vals.carbohydrate * 4 + vals.fat * 9) : null
-  async function save() {
-    const nutrients: Record<string, number> = {}
-    for (const [k, v] of Object.entries(vals)) if (v !== null) nutrients[k] = k === 'energy' && kj ? v / 4.184 : v
-    // only macros off a label or a menu: the energy follows from them
-    if (nutrients.energy === undefined && fromMacros !== null) nutrients.energy = fromMacros
-    setBusy(true)
-    try {
-      // no name needed: "Quick entry" is a fine label for a number off a menu
-      const label = name.trim() || t('add.quickTitle')
-      const made = await api<Logged>('/api/v1/diary/entries', { body: { date, mealSlot: meal, custom: { name: label, nutrients }, amount: 1, unit: 'serving', sourceKind: 'custom', estimated: true } })
-      invalidate('/api/v1/diary/', '/api/v1/analytics/')
-      undoToast([made], t('add.logged', { name: label }), t)
-      onClose()
-      router.push(date === localISO() ? '/' : `/?date=${date}`)
-    } catch (e) {
-      toast(errorText(e, t), true)
-    } finally {
-      setBusy(false)
-    }
-  }
-  const field = (k: string, label: string) => (
-    <label key={k} className="lrow t-row" htmlFor={'q-' + k}>
-      <span className="lrow-m"><span className="lrow-t">{label}</span></span>
-      <NumberInput id={'q-' + k} value={vals[k]} onChange={(v) => setVals((s) => ({ ...s, [k]: v }))} placeholder="–" className="t-in num" autoFocus={k === 'energy'} />
-      <span className="t-u">{k === 'energy' ? (kj ? 'kJ' : 'kcal') : 'g'}</span>
-    </label>
-  )
-  return (
-    <Sheet open={open} onClose={onClose} title={t('add.quickTitle')}>
-      <p className="small muted mb-3">{t('add.quickHint')}</p>
-      <input className="field on2 mb-3" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('add.quickName')} aria-label={t('common.name')} />
-      <div className="sect-b !bg-surface mb-1">
-        {field('energy', t('nutrient.energy'))}
-        {field('protein', t('nutrient.protein'))}
-        {field('carbohydrate', t('nutrient.carbohydrate'))}
-        {field('fat', t('nutrient.fat'))}
-      </div>
-      {fromMacros !== null && <p className="small muted mb-1">{t('add.fromMacros', { kcal: kj ? `${Math.round(fromMacros * 4.184)} kJ` : `${fromMacros} kcal` })}</p>}
-      <div className="sheet-foot">
-        <button className="btn primary" disabled={busy || Object.values(vals).every((v) => v === null)} onClick={save}>{t('food.log')}</button>
-      </div>
-    </Sheet>
   )
 }

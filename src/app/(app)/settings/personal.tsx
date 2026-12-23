@@ -16,7 +16,7 @@ import { ensurePush, pushSupported } from '@/lib/client/push'
 import type { StackItem, Targets, User } from '@/lib/client/types'
 import { TODAY_ALWAYS, TODAY_CARDS, isDefaultToday, moveCard, todayHidden, todayOrder, type TodayCard, type TodayId } from '@/lib/todayLayout'
 import type { MessageKey } from '@/i18n'
-import { MAX_MORE, MAX_TILES, OVERVIEW_TILES, cleanOverview, isDefaultOverview, isMoreCode, moreNutrients, moveItem, overviewTiles, type OverviewConf, type OverviewTile, isCompact } from '@/lib/overviewLayout'
+import { hasBars, MAX_MORE, MAX_TILES, OVERVIEW_TILES, cleanOverview, isDefaultOverview, isMoreCode, moreNutrients, moveItem, overviewTiles, type OverviewConf, type OverviewTile, isCompact } from '@/lib/overviewLayout'
 import { NUTRIENTS, type NutrientCode, type NutrientGroup } from '@/lib/nutrients/registry'
 import { nutrientIcon } from '@/lib/client/icons'
 import { userRings } from '@/lib/client/rings'
@@ -256,11 +256,15 @@ function OverviewSettings() {
 
   return (
     <>
-      <Section title={t('ovs.layout')} footer={t('ovs.compactHint')}>
+      <Section title={t('ovs.layout')} footer={hasBars(conf) ? undefined : t('ovs.compactHint')}>
         <div className="lrow">
+          <span className="lrow-m"><span className="lrow-t">{t('ovs.bars')}</span></span>
+          <Switch checked={hasBars(conf)} onChange={(v) => void save({ ...conf, tiles, bars: v ? true : undefined })} label={t('ovs.bars')} />
+        </div>
+        {!hasBars(conf) && <div className="lrow">
           <span className="lrow-m"><span className="lrow-t">{t('ovs.compact')}</span></span>
           <Switch checked={isCompact(conf)} onChange={(v) => void save({ ...conf, tiles, compact: v ? undefined : false })} label={t('ovs.compact')} />
-        </div>
+        </div>}
       </Section>
       <Section title={t('ovs.tiles')} footer={t('ovs.tilesHint', { n: MAX_TILES })}>
         {OVERVIEW_TILES.map((id) => {

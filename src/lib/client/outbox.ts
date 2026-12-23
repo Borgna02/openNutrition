@@ -17,7 +17,7 @@ export type Preview =
   | { kind: 'entry'; date: string; mealSlot: string; name: string; brand?: string | null; amount: number; unit: string; nutrients: NutrientMap; ml?: number; savedMealId?: string }
   | { kind: 'remove'; id: string }
   | { kind: 'duplicate'; id: string }
-  | { kind: 'patch'; id: string; amount?: number; unit?: string; mealSlot?: string }
+  | { kind: 'patch'; id: string; amount?: number; unit?: string; mealSlot?: string; custom?: { name: string; nutrients: NutrientMap } }
   | { kind: 'intake'; date: string; supplementId: string; time?: string }
   | { kind: 'fast-start'; startedAt: string; endedAt: string | null; goalHours: number | null }
   | { kind: 'fast-end'; endedAt: string }
@@ -145,9 +145,10 @@ export function enqueue(op: Op): unknown {
     if (orig && !orig.sending) {
       if (op.method === 'DELETE') ops = ops.filter((o) => o.id !== orig.id)
       else if (op.method === 'PATCH') {
-        const b = op.body as { amount?: number; unit?: string; mealSlot?: string; date?: string }
+        const b = op.body as { amount?: number; unit?: string; mealSlot?: string; date?: string; custom?: { name: string; nutrients: NutrientMap } }
         const p = orig.preview?.kind === 'entry' ? orig.preview : null
         if (p && b.amount && p.amount && (b.unit ?? p.unit) === p.unit) p.nutrients = scale(p.nutrients, b.amount / p.amount)
+        if (p && b.custom) Object.assign(p, { name: b.custom.name, nutrients: scale(b.custom.nutrients, p.amount || 1) })
         orig.body = { ...(orig.body as Record<string, unknown>), ...b }
         if (p) Object.assign(p, { amount: b.amount ?? p.amount, unit: b.unit ?? p.unit, mealSlot: b.mealSlot ?? p.mealSlot, date: b.date ?? p.date })
       } else if (op.path.endsWith('/duplicate')) {
@@ -299,7 +300,7 @@ function overlayDay(src: Day): Day {
       const e = find(p.id)
       if (e) {
         const f = p.amount && (p.unit ?? e.unit) === e.unit ? p.amount / e.amount : 1
-        const next = { ...e, amount: p.amount ?? e.amount, nutrients: scale(e.nutrients, f), pending: true } as Entry & { ml?: number }
+        const next = { ...e, amount: p.amount ?? e.amount, nutrients: p.custom ? scale(p.custom.nutrients, p.amount ?? e.amount) : scale(e.nutrients, f), ...(p.custom ? { name: p.custom.name, snapshot: { ...e.snapshot, name: p.custom.name, nutrients: p.custom.nutrients } } : {}), pending: true } as Entry & { ml?: number }
         if ('ml' in e) next.ml = (e as { ml: number }).ml * f
         for (const m of meals) m.entries = m.entries.map((x) => (x.id === e.id ? next : x))
         drinks = drinks.map((x) => (x.id === e.id ? (next as typeof x) : x))

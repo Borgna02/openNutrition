@@ -69,6 +69,8 @@ describe('saving', () => {
     expect(cleanOverview({ tiles: ['nope'] })).toBeNull()
     expect(cleanOverview({ tiles: ['water', 'fibre', 'water'] })).toEqual({ tiles: ['water', 'fibre'] })
     expect(cleanOverview({ tiles: [], more: ['iron', 'energy'] })).toEqual({ tiles: [], more: ['iron'] })
+    expect(cleanOverview({ tiles: [], bars: true })).toEqual({ tiles: [], bars: true })
+    expect(cleanOverview({ tiles: [], bars: false })).toBeNull()
     // compact is the default: only switching it off is stored
     expect(cleanOverview({ tiles: [], compact: false })).toEqual({ tiles: [], compact: false })
     expect(cleanOverview({ tiles: [], compact: true })).toBeNull()

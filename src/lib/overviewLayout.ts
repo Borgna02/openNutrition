@@ -60,7 +60,8 @@ export function cleanOverview(conf: StoredOverview): OverviewConf | null {
   const out: OverviewConf = { tiles }
   if (Array.isArray(conf.more)) out.more = uniq(conf.more, isMoreCode, MAX_MORE)
   if (conf.compact === false) out.compact = false
-  return !tiles.length && !out.more && out.compact === undefined ? null : out
+  if (conf.bars === true) out.bars = true
+  return !tiles.length && !out.more && out.compact === undefined && !out.bars ? null : out
 }
 
 /** Whether nothing is changed (then Reset has nothing to do). */
@@ -84,6 +85,9 @@ export const overviewColumns = (n: number) => (n <= 3 ? Math.max(1, n) : 2)
 
 /** in the compact card: how many goals fit next to the rings; the rest go in the grid below */
 export const COMPACT_ROWS = 4
+
+/** the goals as flat bars, without the rings (#167) */
+export const hasBars = (conf: StoredOverview) => conf?.bars === true
 
 /** compact unless the person switched it off */
 export const isCompact = (conf: StoredOverview) => conf?.compact !== false

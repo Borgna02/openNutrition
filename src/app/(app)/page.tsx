@@ -12,6 +12,7 @@ import { whatFits } from '@/lib/client/suggest'
 import { nutrientsFor } from '@/lib/nutrients/calc'
 import { undoToast, type Logged } from '@/components/undo'
 import Icon from '@/components/Icon'
+import { canCorrect, QuickSheet } from '@/components/QuickSheet'
 import { Macros } from '@/components/Macros'
 import { ActivityRings } from '@/components/ActivityRings'
 import { DrinkSheet, quickWater } from '@/components/DrinkSheet'
@@ -39,7 +40,7 @@ import type { NutrientCode } from '@/lib/nutrients/registry'
 import { syncDayToHealth } from '@/lib/client/appleHealth'
 import { proteinFeedings, sessionKcal, usualStartMinutes } from '@/lib/training'
 import { todayHidden, todayVisible, type TodayCard } from '@/lib/todayLayout'
-import { moreNutrients, overviewColumns, overviewTiles, type OverviewTile, COMPACT_ROWS, isCompact } from '@/lib/overviewLayout'
+import { moreNutrients, overviewColumns, overviewTiles, type OverviewTile, COMPACT_ROWS, hasBars, isCompact } from '@/lib/overviewLayout'
 import { NUTRIENT_BY_CODE } from '@/lib/nutrients/registry'
 import { isLogged, newPlanId, plannedOn, weekdayOf, type MealPlanItem } from '@/lib/mealPlan'
 import { usePatchMe } from './settings/usePatchMe'
@@ -122,6 +123,8 @@ export default function TodayPage() {
   const firstEntry = day.data?.meals.flatMap((m) => m.entries).find((e) => !e.pending)?.id
   const [scope, setScope] = useState<'combined' | 'food'>('combined')
   const [editing, setEditing] = useState<Entry | null>(null)
+  // an entry typed by hand whose name or numbers are being corrected
+  const [correcting, setCorrecting] = useState<Entry | null>(null)
   const [mealMenu, setMealMenu] = useState<string | null>(null)
 
   const setDate = (d: string) => window.history.replaceState(null, '', d === today ? '/' : `/?date=${d}`)
@@ -234,7 +237,7 @@ export default function TodayPage() {
     ),
     overview: (
       <>
-        <Tip id="swipe-day" icon="sparkles">{t('tip.swipeDay')}</Tip>
+        {!hasBars(user.settings.overview) && <Tip id="swipe-day" icon="sparkles">{t('tip.swipeDay')}</Tip>}
 
         {day.error && <ErrorBox error={day.error} onRetry={day.reload} t={t} stale={!!day.data} />}
 
@@ -472,6 +475,7 @@ export default function TodayPage() {
         </button>
       )}
 
+      <QuickSheet open={!!correcting} onClose={() => setCorrecting(null)} date={date} meal={correcting?.mealSlot ?? 'breakfast'} entry={correcting ?? undefined} />
       <FoodSheet
         open={!!editing}
         onClose={() => setEditing(null)}
@@ -482,6 +486,9 @@ export default function TodayPage() {
         footer={
           editing && (
             <div className="grid grid-cols-2 gap-2 mt-2">
+              {canCorrect(editing) && (
+                <button className="btn col-span-2" onClick={() => { setCorrecting(editing); setEditing(null) }}><Icon name="pencil" /> {t('entry.correct')}</button>
+              )}
               <button
                 className="btn"
                 onClick={async () => {
@@ -607,7 +614,7 @@ function Overview({ totals, targets, doses, water }: { totals: Totals; targets: 
     targets: { energy: targets?.energy, protein: targets?.protein, carbohydrate: targets?.carbohydrate, fat: targets?.fat, fibre: targets?.fibre, water: targets?.water, supplements: doses?.due || undefined },
   }
   const [explain, setExplain] = useState(false)
-  const stat = (c: RingMetric | OverviewTile, color: string) => {
+  const stat = (c: RingMetric | OverviewTile, color: string, flat = false) => {
     const v = c in day.values ? day.values[c as RingMetric] : val(c as NutrientCode)
     const g = c in day.targets ? day.targets[c as RingMetric] : (targets as Partial<Record<string, number>> | null)?.[c]
     if (c === 'supplements')
@@ -615,6 +622,7 @@ function Overview({ totals, targets, doses, water }: { totals: Totals; targets: 
         <div key={c} className="ov-stat" style={{ '--c': color } as React.CSSProperties}>
           <dt><Icon name="pill" /><span>{t('tab.supplements')}</span></dt>
           <dd className="ov-v num">{doses?.due ? <><b>{doses.taken}</b><span>/{doses.due}</span></> : <span>{t('rings.noneDue')}</span>}</dd>
+          {flat && !!doses?.due && <dd className="ov-bar"><Bar value={doses.taken} max={doses.due} color={color} label={t('tab.supplements')} /></dd>}
         </div>
       )
     if (c === 'water')
@@ -622,6 +630,7 @@ function Overview({ totals, targets, doses, water }: { totals: Totals; targets: 
         <div key={c} className="ov-stat" style={{ '--c': color } as React.CSSProperties}>
           <dt><Icon name="glass" /><span>{t('drinks.water')}</span></dt>
           <dd className="ov-v num"><b>{fmt.fromMl(water) === water ? fmt.num(water / 1000, 1) : fmt.num(fmt.fromMl(water), 0)}</b><span>{g ? `/${fmt.fromMl(g) === g ? fmt.num(g / 1000, 1) : fmt.num(fmt.fromMl(g), 0)}` : ''} {fmt.volumeUnit === 'ml' ? 'l' : 'fl oz'}</span></dd>
+          {flat && !!g && <dd className="ov-bar"><Bar value={water} max={g} over={false} color={color} label={t('drinks.water')} /></dd>}
         </div>
       )
     const partial = isPartial(totals, c as NutrientCode)
@@ -630,11 +639,12 @@ function Overview({ totals, targets, doses, water }: { totals: Totals; targets: 
     const unit = c === 'energy' ? fmt.energyUnit : (NUTRIENT_BY_CODE[c as NutrientCode]?.unit ?? 'g')
     return (
       <div key={c} className="ov-stat" style={{ '--c': color } as React.CSSProperties}>
-        <dt><Icon name={nutrientIcon(c)} /><span>{c === 'carbohydrate' ? <abbr title={t('nutrient.carbohydrate')} className="no-underline">{t('nutrient.carbohydrateShort')}</abbr> : t(`nutrient.${c}` as MessageKey)}</span></dt>
+        <dt><Icon name={nutrientIcon(c)} /><span>{c === 'carbohydrate' && !flat ? <abbr title={t('nutrient.carbohydrate')} className="no-underline">{t('nutrient.carbohydrateShort')}</abbr> : t(`nutrient.${c}` as MessageKey)}</span></dt>
         <dd className="ov-v num">
           <b className={over ? 'over' : undefined}>{v === undefined ? <span className="miss">?</span> : <>{partial && <span className="miss">≥</span>}{n(v)}</>}</b>
           <span>{g ? `/${n(g)}` : ''}{c === 'energy' ? '' : ` ${unit}`}</span>
         </dd>
+        {flat && !!g && <dd className="ov-bar"><Bar value={v ?? 0} max={g} over={over} color={color} label={t(`nutrient.${c}` as MessageKey)} /></dd>}
       </div>
     )
   }
@@ -646,12 +656,27 @@ function Overview({ totals, targets, doses, water }: { totals: Totals; targets: 
   const listed = moreNutrients(user.settings.overview, user.settings.showMicronutrients)
   const minor = [...listed, ...(Object.keys(goals) as NutrientCode[]).filter((c) => !listed.includes(c))]
   // compact (drakwen): the goals sit next to the rings, fat with them, the rest in the grid below
-  const compact = isCompact(user.settings.overview)
-  const all = compact && !grid.some((x) => x.metric === 'fat') ? [...grid, { metric: 'fat' as const, color: 'var(--fat)' }] : grid
+  const bars = hasBars(user.settings.overview)
+  const compact = !bars && isCompact(user.settings.overview)
+  const withFat = () => {
+    const at = (bars && grid.findIndex((x) => x.metric === 'carbohydrate') + 1) || grid.length
+    return [...grid.slice(0, at), { metric: 'fat' as const, color: 'var(--fat)' }, ...grid.slice(at)]
+  }
+  const all = (compact || bars) && !grid.some((x) => x.metric === 'fat') ? withFat() : grid
   const side = compact ? all.slice(0, COMPACT_ROWS) : []
-  const below = compact ? all.slice(COMPACT_ROWS) : grid
+  const below = bars ? [] : compact ? all.slice(COMPACT_ROWS) : grid
   return (
     <>
+      {bars ? (
+        <div data-tour="ov-rings">
+          <div className="flex items-baseline gap-2 flex-wrap">
+            <span className="ov-big num">{remaining !== null ? fmt.energyNum(Math.abs(remaining)) : eaten !== undefined ? fmt.energyNum(eaten) : '?'}</span>
+            <span className="small muted">{remaining !== null ? `${fmt.energyUnit} ${remaining >= 0 ? t('dash.remaining') : t('dash.over')}` : `${fmt.energyUnit} ${t('dash.consumed')}`}</span>
+            {totals.flags.energy === 'estimated' && <span className="est small">{t('food.estimated')}</span>}
+          </div>
+          <dl className="ov-bars">{all.map((x) => stat(x.metric, x.color, true))}</dl>
+        </div>
+      ) : (
       <div className={compact ? 'flex items-center gap-4' : 'flex items-center gap-6'}>
         <button type="button" onClick={() => setExplain(true)} aria-label={t('rings.explainTitle')} className="flex-none press rounded-full" data-tour="ov-rings">
           <ActivityRings
@@ -667,6 +692,7 @@ function Overview({ totals, targets, doses, water }: { totals: Totals; targets: 
           {side.length > 0 && <dl className="ov-side">{side.map((x) => stat(x.metric, x.color))}</dl>}
         </div>
       </div>
+      )}
       {below.length > 0 && (
         <dl className="ov-stats" style={{ gridTemplateColumns: `repeat(${overviewColumns(below.length)}, 1fr)` }}>
           {below.map((x) => stat(x.metric, x.color))}
