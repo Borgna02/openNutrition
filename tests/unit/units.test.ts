@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultAmount, isPiece, portionFor } from '@/components/units'
+import { defaultAmount, isPiece, portionFor, unitOptions, unitWord } from '@/components/units'
 import type { NutritionBasis } from '@/lib/nutrients/calc'
 
 const b = (o: Partial<NutritionBasis>): NutritionBasis => ({ basisUnit: 'g', nutrients: {}, ...o })
@@ -48,5 +48,20 @@ describe('portionFor (multi-add)', () => {
     expect(portionFor(oats, null, false)).toEqual({ amount: 100, unit: 'g' })
     expect(portionFor(oats, { amount: 1, unit: 'serving:gone' }, false)).toEqual({ amount: 100, unit: 'g' })
     expect(portionFor(oats, { amount: 250, unit: 'ml' }, false)).toEqual({ amount: 100, unit: 'g' })
+  })
+})
+
+describe('portion words in the language of the person', () => {
+  const t = (locale: string) => ((k: string) => (k === 'meta.locale' ? locale : k)) as Parameters<typeof unitWord>[1]
+  it.each([['de', '1 Scheibe'], ['fr', '1 tranche'], ['it', '1 fetta'], ['es', '1 rebanada'], ['pt', '1 fatia'], ['vi', '1 lát'], ['zh-Hans', '1 片'], ['zh-Hant', '1 片'], ['en', '1 slice']])('%s', (locale, out) => {
+    expect(unitWord('1 slice', t(locale))).toBe(out)
+  })
+  it('a translated word is not translated twice, and brand names stay', () => {
+    expect(unitWord('1 softgel', t('fr'))).toBe('1 capsule molle')
+    expect(unitWord('1 Barilla', t('es'))).toBe('1 Barilla')
+  })
+  it('spoons and cups in the unit list too', () => {
+    const labels = unitOptions(b({ basisUnit: 'ml' }), t('it'), false).map((u) => u.label)
+    expect(labels).toEqual(expect.arrayContaining(['ml', 'cucchiaio', 'cucchiaino', 'tazza']))
   })
 })

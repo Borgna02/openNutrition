@@ -7,8 +7,8 @@ export interface UnitOption {
   label: string
 }
 
-// USDA and Open Food Facts describe portions in English ("1 cup", "1 reference serving"); in a
-// German UI these words read as noise. Whole words only, so brand names stay as they are.
+// USDA and Open Food Facts describe portions in English ("1 cup", "1 reference serving"); in any
+// other language these words read as noise. Whole words only, so brand names stay as they are.
 const DE_WORDS: [RegExp, string][] = [
   [/\breference serving\b/gi, 'Referenzportion'], [/\bservings?\b/gi, 'Portion'], [/\bcups?\b/gi, 'Tasse'], [/\btbsp\b|\btablespoons?\b/gi, 'EL'],
   [/\btsp\b|\bteaspoons?\b/gi, 'TL'], [/\bfl oz\b/gi, 'fl oz'], [/\bslices?\b/gi, 'Scheibe'], [/\bpieces?\b|\bpcs?\b/gi, 'Stück'], [/\bextra large\b/gi, 'sehr gross'], [/\blarge\b/gi, 'gross'],
@@ -17,12 +17,46 @@ const DE_WORDS: [RegExp, string][] = [
   [/\bcans?\b/gi, 'Dose'], [/\bbottles?\b/gi, 'Flasche'], [/\bglass(es)?\b/gi, 'Glas'], [/\bbowls?\b/gi, 'Schale'], [/\bstalks?\b/gi, 'Stange'], [/\bleaf|leaves\b/gi, 'Blatt'],
   [/\bclove\b/gi, 'Zehe'], [/\bfruit\b/gi, 'Frucht'], [/\begg\b/gi, 'Ei'], [/\bchopped\b/gi, 'gehackt'], [/\bsliced\b/gi, 'geschnitten'], [/\bdiced\b/gi, 'gewürfelt'], [/\bcooked\b/gi, 'gekocht'],
 ]
+// the same for the other languages, in the order of WORD_LANGS
+const WORD_LANGS = ['fr', 'it', 'es', 'pt', 'vi', 'zh-Hans', 'zh-Hant']
+const WORDS: [RegExp, ...string[]][] = [
+  [/\breference serving\b/gi, 'portion de référence', 'porzione di riferimento', 'porción de referencia', 'porção de referência', 'khẩu phần chuẩn', '参考份', '參考份'],
+  [/\bservings?\b/gi, 'portion', 'porzione', 'porción', 'porção', 'khẩu phần', '份', '份'],
+  [/\bcups?\b/gi, 'tasse', 'tazza', 'taza', 'chávena', 'cốc', '杯', '杯'],
+  [/\btbsp\b|\btablespoons?\b/gi, 'c. à s.', 'cucchiaio', 'cda', 'c. sopa', 'muỗng canh', '汤匙', '湯匙'],
+  [/\btsp\b|\bteaspoons?\b/gi, 'c. à c.', 'cucchiaino', 'cdta', 'c. chá', 'muỗng cà phê', '茶匙', '茶匙'],
+  [/\bslices?\b/gi, 'tranche', 'fetta', 'rebanada', 'fatia', 'lát', '片', '片'],
+  [/\bpieces?\b|\bpcs?\b/gi, 'pièce', 'pezzo', 'pieza', 'unidade', 'miếng', '块', '塊'],
+  [/\bextra large\b/gi, 'très grand', 'molto grande', 'muy grande', 'muito grande', 'rất lớn', '特大', '特大'],
+  [/\blarge\b/gi, 'grand', 'grande', 'grande', 'grande', 'lớn', '大', '大'],
+  [/\bmedium\b/gi, 'moyen', 'medio', 'mediano', 'médio', 'vừa', '中等', '中等'],
+  [/\bsmall\b/gi, 'petit', 'piccolo', 'pequeño', 'pequeno', 'nhỏ', '小', '小'],
+  [/\bcontainer\b/gi, 'pot', 'vasetto', 'envase', 'embalagem', 'hộp', '盒', '盒'],
+  [/\bpackage\b|\bpackets?\b/gi, 'paquet', 'confezione', 'paquete', 'pacote', 'gói', '包', '包'],
+  [/\bbars?\b/gi, 'barre', 'barretta', 'barrita', 'barra', 'thanh', '条', '條'],
+  [/\bscoops?\b/gi, 'dose', 'misurino', 'cacito', 'medida', 'muỗng đong', '勺', '勺'],
+  [/\bcapsules?\b/gi, 'gélule', 'capsula', 'cápsula', 'cápsula', 'viên nang', '胶囊', '膠囊'],
+  [/\bsoftgels?\b/gi, 'capsule molle', 'capsula molle', 'cápsula blanda', 'cápsula mole', 'viên nang mềm', '软胶囊', '軟膠囊'],
+  [/\btablets?\b/gi, 'comprimé', 'compressa', 'comprimido', 'comprimido', 'viên nén', '片', '錠'],
+  [/\bgumm(y|ies)\b/gi, 'gomme', 'caramella gommosa', 'gominola', 'goma', 'kẹo dẻo', '软糖', '軟糖'],
+  [/\bcans?\b/gi, 'boîte', 'lattina', 'lata', 'lata', 'lon', '罐', '罐'],
+  [/\bbottles?\b/gi, 'bouteille', 'bottiglia', 'botella', 'garrafa', 'chai', '瓶', '瓶'],
+  [/\bglass(es)?\b/gi, 'verre', 'bicchiere', 'vaso', 'copo', 'ly', '杯', '杯'],
+  [/\bbowls?\b/gi, 'bol', 'ciotola', 'bol', 'tigela', 'bát', '碗', '碗'],
+  [/\bchopped\b/gi, 'haché', 'tritato', 'picado', 'picado', 'thái nhỏ', '切碎', '切碎'],
+  [/\bsliced\b/gi, 'en tranches', 'a fette', 'en rodajas', 'às fatias', 'cắt lát', '切片', '切片'],
+  [/\bdiced\b/gi, 'en dés', 'a cubetti', 'en cubos', 'em cubos', 'cắt hạt lựu', '切丁', '切丁'],
+  [/\beggs?\b/gi, 'œuf', 'uovo', 'huevo', 'ovo', 'trứng', '蛋', '蛋'],
+  [/\bcooked\b/gi, 'cuit', 'cotto', 'cocido', 'cozido', 'đã nấu', '熟', '熟'],
+]
 
 /** A portion label in the user's language: "1 cup" -> "1 Tasse" in German. */
 export function unitWord(label: string, t: T): string {
-  if (t('meta.locale') !== 'de') return label
+  const lang = t('meta.locale')
   let out = label
-  for (const [re, de] of DE_WORDS) out = out.replace(re, de)
+  if (lang === 'de') for (const [re, de] of DE_WORDS) out = out.replace(re, de)
+  const i = WORD_LANGS.indexOf(lang)
+  if (i >= 0) for (const [re, ...words] of WORDS) out = out.replace(re, words[i])
   return out
 }
 
@@ -37,8 +71,7 @@ export function unitOptions(b: NutritionBasis, t: T, imperial: boolean): UnitOpt
   const vol = b.basisUnit === 'ml' || (b.basisUnit === 'g' && b.density) || (b.basisUnit === 'serving' && b.servings?.some((s) => s.unit === 'ml'))
   const massUnits = imperial ? ['oz', 'lb', 'g'] : ['g', 'kg', 'oz']
   const volUnits = imperial ? ['fl_oz', 'cup', 'tbsp', 'tsp', 'ml'] : ['ml', 'l', 'cup', 'tbsp', 'tsp', 'fl_oz']
-  const de = t('meta.locale') === 'de'
-  const names: Record<string, string> = de ? { fl_oz: 'fl oz', tbsp: 'EL', tsp: 'TL', cup: 'Tasse' } : { fl_oz: 'fl oz', tbsp: 'tbsp', tsp: 'tsp' }
+  const names: Record<string, string> = { fl_oz: 'fl oz', tbsp: unitWord('tbsp', t), tsp: unitWord('tsp', t), cup: unitWord('cup', t) }
   const first: UnitOption[] = []
   if (b.basisUnit !== 'ml' && mass) massUnits.forEach((u) => first.push({ value: u, label: names[u] ?? u }))
   if (vol) volUnits.forEach((u) => first.push({ value: u, label: names[u] ?? u }))

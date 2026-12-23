@@ -10,6 +10,7 @@ import { useApp } from '@/components/AppProvider'
 import Icon from '@/components/Icon'
 import { ScanBox } from '@/components/ScanBox'
 import { Header, NumberInput, Sheet, toast, errorText } from '@/components/ui'
+import { unitWord } from '@/components/units'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { normalizeBarcode, type BarcodeFormat } from '@/lib/barcode'
 import { NUTRIENTS } from '@/lib/nutrients/registry'
@@ -36,6 +37,9 @@ interface Compound {
 
 const CATS = ['creatine', 'protein', 'preworkout', 'electrolyte', 'vitamin', 'mineral', 'multivitamin', 'omega3', 'other'] as const
 const FORMS = ['powder', 'capsule', 'tablet', 'softgel', 'liquid', 'gummy', 'other'] as const
+// what one serving is counted in, by form: picking "Powder" makes it a scoop without another tap
+const UNIT_OF: Record<string, string> = { powder: 'scoop', capsule: 'capsule', tablet: 'tablet', softgel: 'softgel', liquid: 'ml', gummy: 'gummy' }
+const SERVING_UNITS = ['capsule', 'tablet', 'softgel', 'scoop', 'g', 'ml', 'gummy']
 const UNITS = ['g', 'mg', 'µg', 'IU', 'kcal']
 
 const blank = (): IngRow => ({ key: uuid(), name: '', amount: null, unit: 'mg', amountBasis: 'nutrient', nutrientCode: '', compoundId: '' })
@@ -108,6 +112,14 @@ export default function NewSupplementPage() {
       setBusy(false)
     }
   }
+
+  function pickForm(f: typeof form) {
+    setForm(f)
+    // a unit the person typed stays
+    if (UNIT_OF[f] && (!servingUnit.trim() || SERVING_UNITS.includes(servingUnit))) setServingUnit(UNIT_OF[f])
+  }
+  // kept as the English word, shown and typed in the person's language
+  const typedUnit = (v: string) => SERVING_UNITS.find((u) => unitWord(u, t) === v) ?? v
 
   const set = (key: string, patch: Partial<IngRow>) => setIngs((s) => s.map((x) => (x.key === key ? { ...x, ...patch } : x)))
 
@@ -192,7 +204,7 @@ export default function NewSupplementPage() {
           </div>
           <div>
             <label className="lbl" htmlFor="s-form">{t('supp.form')}</label>
-            <select id="s-form" className="field on2" value={form} onChange={(e) => setForm(e.target.value as typeof form)}>
+            <select id="s-form" className="field on2" value={form} onChange={(e) => pickForm(e.target.value as typeof form)}>
               {FORMS.map((c) => <option key={c} value={c}>{t(`supp.form.${c}` as MessageKey)}</option>)}
             </select>
           </div>
@@ -202,8 +214,8 @@ export default function NewSupplementPage() {
           </div>
           <div>
             <label className="lbl" htmlFor="s-su">{t('supp.servingUnit')}</label>
-            <input id="s-su" className="field on2" value={servingUnit} onChange={(e) => setServingUnit(e.target.value)} list="serving-units" />
-            <datalist id="serving-units">{['capsule', 'tablet', 'softgel', 'scoop', 'g', 'ml', 'gummy'].map((u) => <option key={u} value={u} />)}</datalist>
+            <input id="s-su" className="field on2" value={SERVING_UNITS.includes(servingUnit) ? unitWord(servingUnit, t) : servingUnit} onChange={(e) => setServingUnit(typedUnit(e.target.value))} list="serving-units" />
+            <datalist id="serving-units">{SERVING_UNITS.map((u) => <option key={u} value={unitWord(u, t)} />)}</datalist>
           </div>
           <div>
             <label className="lbl" htmlFor="s-sw">{t('supp.servingWeight')}</label>

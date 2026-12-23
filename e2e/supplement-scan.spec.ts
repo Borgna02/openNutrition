@@ -22,6 +22,8 @@ test('scan a new supplement, type in its label once, and the next scan finds it'
   await expect(page.getByLabel('Barcode', { exact: true })).toHaveValue(CODE)
 
   await page.getByLabel('Name', { exact: true }).fill('Vanilla whey')
+  await page.getByLabel('Form', { exact: true }).selectOption('powder')
+  await expect(page.getByLabel('Serving unit', { exact: true })).toHaveValue('scoop')
   const macros = [['Protein', 24, 'protein'], ['Carbs', 3, 'carbohydrate'], ['Fat', 2, 'fat']] as const
   const energy = page.getByRole('button', { name: /from the macros/ })
   for (const [i, [name, grams, code]] of macros.entries()) {
