@@ -23,10 +23,12 @@ export interface OverviewConf {
   /** false = the goals in a grid under the rings (the layout before 0.3.3); absent = compact,
    *  the goals next to the rings, about a third shorter (the default since 0.3.3, drakwen) */
   compact?: false
+  /** flat bars, without the rings */
+  bars?: true
 }
 
 /** what may be stored: checked before use */
-export type StoredOverview = { tiles?: unknown; more?: unknown; compact?: unknown } | null | undefined
+export type StoredOverview = { tiles?: unknown; more?: unknown; compact?: unknown; bars?: unknown } | null | undefined
 
 const isTile = (id: unknown): id is OverviewTile => typeof id === 'string' && (OVERVIEW_TILES as readonly string[]).includes(id)
 /** a nutrient the list can show: any the app knows, except energy (the big number above it) */
