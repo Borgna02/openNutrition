@@ -22,6 +22,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 **Changed**
 - Protein, carbs and fat next to the calories in every food list, on your recipes, saved meals and the meals on Today. (idea from Discord, thanks!)
 - One tap less: the + for "same portion again" is on search results you have eaten before, on recipes (one portion) and on saved meals. Tap a saved meal to rename or tag it.
+- Search and Today stay quick with a year of meals.
 - Undo after every way of logging food and drinks. Offline too, except for a copied day or meal.
 - The first start ends at your first meal, with everyday foods to tap. A slip in height or weight is named.
 - A scanned product starts with the portion you had last time, and favourites have the + too.

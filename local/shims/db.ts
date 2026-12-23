@@ -135,6 +135,9 @@ async function open(loadDataDir?: Blob): Promise<DbHandle> {
   await migrate(db)
   mark('migrated')
   onStep('ready')
+  // A Postgres on a server counts its rows in the background; here nobody does, and with a year of meals
+  // it would guess wrong (search took three times as long). Once per start, when the first screens are done.
+  setTimeout(() => void (current === client && client.exec('analyze diary_entries').catch(() => {})), 20_000)
   return {
     db,
     close: async () => {

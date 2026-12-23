@@ -1,7 +1,7 @@
 // "Usually with": foods that keep showing up in the same meal as something already in it (the coffee
 // that comes with the toast). From the last 90 days, at least three times and in at least half of the
 // meals with that food. Your usual amount comes along.
-import { and, eq, gte, isNotNull, lte } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, isNotNull, lte, ne } from 'drizzle-orm'
 import type { Db } from '@/db'
 import { diaryEntries } from '@/db/schema'
 import { DRINKS_SLOT } from './service'
@@ -25,21 +25,19 @@ export async function companions(db: Db, userId: string, date: string): Promise<
     .from(diaryEntries)
     .where(and(eq(diaryEntries.userId, userId), eq(diaryEntries.date, date), isNotNull(diaryEntries.foodId)))
   if (!today.length) return {}
+  const inPast = and(gte(diaryEntries.date, addDays(date, -LOOK_BACK)), lte(diaryEntries.date, addDays(date, -1)))
   const past = await db
-    .select({ date: diaryEntries.date, slot: diaryEntries.mealSlot, foodId: diaryEntries.foodId, name: diaryEntries.name, amount: diaryEntries.amount, unit: diaryEntries.unit, energy: diaryEntries.nutrients })
+    .select({ date: diaryEntries.date, slot: diaryEntries.mealSlot, foodId: diaryEntries.foodId })
     .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, userId), gte(diaryEntries.date, addDays(date, -LOOK_BACK)), lte(diaryEntries.date, addDays(date, -1)), isNotNull(diaryEntries.foodId)))
-  // past meals as sets of foods, the latest entry of each food for its usual amount
+    .where(and(eq(diaryEntries.userId, userId), inPast, isNotNull(diaryEntries.foodId)))
+  // past meals as sets of foods
   const meals = new Map<string, Set<string>>()
-  const lastOf = new Map<string, (typeof past)[number]>()
   for (const e of past) {
     if (e.slot === DRINKS_SLOT) continue
     const k = `${e.date}|${e.slot}`
     meals.set(k, (meals.get(k) ?? new Set()).add(e.foodId!))
-    const had = lastOf.get(e.foodId!)
-    if (!had || had.date <= e.date) lastOf.set(e.foodId!, e)
   }
-  const out: Record<string, Companion[]> = {}
+  const best: { slot: string; foodId: string; with: string }[] = []
   for (const slot of new Set(today.map((e) => e.slot))) {
     if (slot === DRINKS_SLOT) continue
     const here = today.filter((e) => e.slot === slot)
@@ -55,14 +53,20 @@ export async function companions(db: Db, userId: string, date: string): Promise<
         if (n >= 3 && share >= 0.5 && share > (found.get(f)?.score ?? 0)) found.set(f, { score: share, with: anchor.name })
       }
     }
-    const list = [...found.entries()]
-      .sort((a, b) => b[1].score - a[1].score)
-      .slice(0, 2)
-      .map(([f, v]) => {
-        const e = lastOf.get(f)!
-        return { foodId: f, name: e.name, amount: e.amount, unit: e.unit, energy: e.energy.energy ?? null, with: v.with }
-      })
-    if (list.length) out[slot] = list
+    for (const [foodId, v] of [...found.entries()].sort((a, b) => b[1].score - a[1].score).slice(0, 2)) best.push({ slot, foodId, with: v.with })
+  }
+  if (!best.length) return {}
+  // the latest entry of each of them, for its usual amount: names and nutrients of only these few are read
+  const last = await db
+    .selectDistinctOn([diaryEntries.foodId], { foodId: diaryEntries.foodId, name: diaryEntries.name, amount: diaryEntries.amount, unit: diaryEntries.unit, nutrients: diaryEntries.nutrients })
+    .from(diaryEntries)
+    .where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.foodId, best.map((b) => b.foodId)), inPast, ne(diaryEntries.mealSlot, DRINKS_SLOT)))
+    .orderBy(diaryEntries.foodId, desc(diaryEntries.date), desc(diaryEntries.createdAt))
+  const lastOf = new Map(last.map((e) => [e.foodId!, e]))
+  const out: Record<string, Companion[]> = {}
+  for (const b of best) {
+    const e = lastOf.get(b.foodId)
+    if (e) (out[b.slot] ??= []).push({ foodId: b.foodId, name: e.name, amount: e.amount, unit: e.unit, energy: e.nutrients.energy ?? null, with: b.with })
   }
   return out
 }
