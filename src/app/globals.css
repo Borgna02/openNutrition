@@ -368,9 +368,11 @@ textarea.field { min-height: 92px; resize: vertical; line-height: 1.42; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 11px 10px; }
 @media (max-width: 360px) { .form-grid { grid-template-columns: 1fr; } }
 
-.seg { position: relative; display: flex; background: var(--surface-3); border-radius: 9px; padding: 2px; isolation: isolate; }
+.seg { position: relative; display: flex; flex-wrap: wrap; background: var(--surface-3); border-radius: 9px; padding: 2px; isolation: isolate; }
 :root[data-theme="light"] .seg { background: rgba(118, 118, 128, 0.12); }
-.seg > button { flex: 1 1 0; min-width: 0; position: relative; z-index: 1; padding: 7px 8px; font-size: 0.875rem; font-weight: 500; letter-spacing: -0.006em; color: var(--label); display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 34px; border-radius: 7px; cursor: pointer; }
+/* equal parts, but never narrower than the word: with large text they wrap instead of running into each other */
+.seg > button { flex: 1 1 0; min-width: min-content; position: relative; z-index: 1; padding: 7px 8px; font-size: 0.875rem; font-weight: 500; letter-spacing: -0.006em; color: var(--label); display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 34px; border-radius: 7px; cursor: pointer; }
+@media (max-width: 350px) { .seg > button { padding-inline: 5px; font-size: 0.8125rem; } }
 .seg > button.on { background: var(--surface); box-shadow: 0 3px 8px rgba(0,0,0,.12), 0 1px 1px rgba(0,0,0,.06); }
 :root[data-theme="light"] .seg > button.on { background: #fff; }
 .seg > button:not(.on) { color: var(--label-2); font-weight: 400; }
@@ -740,8 +742,8 @@ button.hm-c { cursor: pointer; }
 .fb-search-i { position: absolute; inset-inline-start: 18px; top: 50%; transform: translateY(-50%); color: var(--label-2); font-size: 1.125rem; pointer-events: none; }
 .fb-clear { position: absolute; inset-inline-end: 12px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border-radius: 50%; background: var(--surface-3); color: var(--label); display: flex; align-items: center; justify-content: center; font-size: 0.8125rem; cursor: pointer; }
 .fb-search input::-webkit-search-cancel-button { display: none; }
-.fb-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 14px; }
-.fb-action { display: flex; flex-direction: column; align-items: center; gap: 7px; background: var(--surface); border-radius: var(--r-card); padding: 12px 6px; font-size: 0.8125rem; text-align: center; cursor: pointer; transition: transform var(--fast) var(--ease); }
+.fb-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.fb-action { flex: 1 1 0; min-width: min-content; display: flex; flex-direction: column; align-items: center; gap: 7px; background: var(--surface); border-radius: var(--r-card); padding: 12px 6px; font-size: 0.8125rem; text-align: center; cursor: pointer; transition: transform var(--fast) var(--ease); }
 /* "Beschreiben" is wider than a fifth of a 320 px phone */
 @media (max-width: 359px) { .fb-actions { gap: 6px; } .fb-action { padding-inline: 2px; font-size: min(0.6875rem, 12px); letter-spacing: -0.02em; } }
 .fb-action:active { transform: scale(var(--press-scale)); }
@@ -1002,6 +1004,16 @@ body:has(.multi-bar) .app-stack > .page { padding-bottom: calc(170px + var(--sab
 
 /* Wide screens: the tab bar's items sit over the 640 px column instead of spreading across the window */
 @media (min-width: 700px) { #tabbar { padding-inline: calc((100% - 640px) / 2); } }
+
+/* A phone on its side has little height: the bar puts its words beside the icons and the title is smaller */
+@media (max-height: 480px) and (orientation: landscape) {
+  #tabbar { align-items: center; padding-block: 2px calc(2px + var(--sab)); }
+  #tabbar > * { flex-direction: row; justify-content: center; min-height: 44px; padding-top: 0; gap: 6px; font-size: 0.75rem; max-width: 160px; }
+  #tabbar .icn { font-size: 1.25rem; }
+  #tabbar .tab-add { margin-top: 0; }
+  #tabbar .tab-add .add-dot { width: 34px; height: 34px; box-shadow: none; }
+  #tabbar .tab-add .add-dot .icn { font-size: 1.25rem; }
+}
 
 /* "How your numbers are calculated": the rule, then the same rule with your numbers */
 .how-f { font-size: 0.9375rem; line-height: 1.42; }
