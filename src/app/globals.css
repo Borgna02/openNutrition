@@ -365,7 +365,7 @@ body {
 .field.on2 { background: var(--surface-2); }
 textarea.field { min-height: 92px; resize: vertical; line-height: 1.42; }
 .lbl { display: block; color: var(--label-2); font-size: 0.8125rem; margin: 0 2px 6px; }
-.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 11px 10px; }
+.form-grid { display: grid; align-items: end; grid-template-columns: 1fr 1fr; gap: 11px 10px; }
 @media (max-width: 360px) { .form-grid { grid-template-columns: 1fr; } }
 
 .seg { position: relative; display: flex; flex-wrap: wrap; background: var(--surface-3); border-radius: 9px; padding: 2px; isolation: isolate; }
